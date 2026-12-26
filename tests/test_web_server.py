@@ -142,6 +142,17 @@ def test_web_api_scan_pair_persist_and_ws(tmp_path: Path) -> None:
             assert persisted.trainer is not None and persisted.trainer.address == "C9:65:0D:ED:29:DE"
             assert persisted.hrm is not None and persisted.hrm.address == "38:F9:F5:3E:78:88"
 
+            # 3b. Cross-role isolation: scanning HRM must NOT include already-paired trainer (and vice versa)
+            r_hrm_scan = await client.post("/api/scan", json={"role": "hrm", "timeout": 2.0})
+            hrm_scan_data = await r_hrm_scan.json()
+            assert [d["address"] for d in hrm_scan_data["devices"]] == ["38:F9:F5:3E:78:88"]
+            assert hrm_scan_data["devices"][0]["already_paired"] is True
+
+            r_tr_scan = await client.post("/api/scan", json={"role": "trainer", "timeout": 2.0})
+            tr_scan_data = await r_tr_scan.json()
+            assert [d["address"] for d in tr_scan_data["devices"]] == ["C9:65:0D:ED:29:DE"]
+            assert tr_scan_data["devices"][0]["already_paired"] is True
+
             # 4. Update custom broadcast name & mdns_host
             r_set = await client.put(
                 "/api/settings",

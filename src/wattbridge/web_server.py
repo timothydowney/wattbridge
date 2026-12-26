@@ -121,14 +121,22 @@ def matches_role(record: dict[str, Any], role: str) -> bool:
             return False
         if svcs & TRAINER_SERVICE_UUIDS:
             return True
+        if svcs & HRM_SERVICE_UUIDS:
+            return False
         return any(kw in name for kw in TRAINER_KEYWORDS)
 
     if role == "hrm":
+        if _is_zwift_controller(record):
+            return False
+        if svcs & TRAINER_SERVICE_UUIDS:
+            return False
         if svcs & HRM_SERVICE_UUIDS:
             return True
         return any(kw in name for kw in HRM_KEYWORDS)
 
     if role == "extra":
+        if _is_zwift_controller(record):
+            return False
         return bool(record.get("interesting"))
 
     return True
@@ -394,19 +402,27 @@ class WattBridgeWebApp:
                 logger.warning("BLE scan failed: %s", exc)
                 return web.json_response({"error": str(exc)}, status=500)
 
-        paired_addrs: set[str] = set()
-        if self.config.trainer:
-            paired_addrs.add(self.config.trainer.address.lower())
-        if self.config.hrm:
-            paired_addrs.add(self.config.hrm.address.lower())
-        for ex in self.config.extras:
-            paired_addrs.add(ex.address.lower())
+        role_paired_addrs: set[str] = set()
+        if role == "trainer" and self.config.trainer:
+            role_paired_addrs.add(self.config.trainer.address.lower())
+        elif role == "hrm" and self.config.hrm:
+            role_paired_addrs.add(self.config.hrm.address.lower())
+        elif role == "extra":
+            for ex in self.config.extras:
+                role_paired_addrs.add(ex.address.lower())
+        elif role == "all":
+            if self.config.trainer:
+                role_paired_addrs.add(self.config.trainer.address.lower())
+            if self.config.hrm:
+                role_paired_addrs.add(self.config.hrm.address.lower())
+            for ex in self.config.extras:
+                role_paired_addrs.add(ex.address.lower())
 
         enriched: list[dict[str, Any]] = []
         for rec in raw_records:
             self.hub.update_rssi(rec["address"], rec.get("rssi"), rec.get("name"))
-            item = enrich_scan_record(rec, role, paired_addrs)
-            if include_all or item["role_match"] or item["already_paired"]:
+            item = enrich_scan_record(rec, role, role_paired_addrs)
+            if include_all or item["role_match"]:
                 enriched.append(item)
 
         enriched.sort(

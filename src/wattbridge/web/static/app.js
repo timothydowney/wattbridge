@@ -3,6 +3,10 @@ const $ = (id) => document.getElementById(id);
 const state = {
   status: null,
   scanRole: "trainer",
+  scanSessionId: 0,
+  scanAbort: null,
+  scanFound: new Map(),
+  scanTotalSeen: 0,
   logs: [],
   ws: null,
 };
@@ -365,7 +369,17 @@ async function apiFetch(url, options = {}) {
   return data;
 }
 
-// BLE Scan Modal
+// BLE Scan Modal (continuous scanning while open)
+function closeScanModal() {
+  state.scanSessionId += 1;
+  if (state.scanAbort) {
+    state.scanAbort.abort();
+    state.scanAbort = null;
+  }
+  $("scan-status").hidden = true;
+  $("scan-modal").hidden = true;
+}
+
 async function openScanModal(role) {
   state.scanRole = role;
   const titles = {
@@ -376,71 +390,126 @@ async function openScanModal(role) {
   $("scan-modal-title").textContent = titles[role] || "Scan BLE Devices";
   $("scan-show-all").checked = false;
   $("scan-modal").hidden = false;
-  await triggerScan();
+  startContinuousScan();
 }
 
-async function triggerScan() {
+function renderScanList() {
+  const role = state.scanRole;
+  const now = Date.now();
+  // Drop entries not seen for >25s so sleeping devices eventually clear out.
+  for (const [k, item] of state.scanFound.entries()) {
+    if (now - item._seenAt > 25000) {
+      state.scanFound.delete(k);
+    }
+  }
+
+  const devs = Array.from(state.scanFound.values()).sort((a, b) => {
+    if (a.role_match !== b.role_match) return a.role_match ? -1 : 1;
+    const ra = a.rssi ?? -999;
+    const rb = b.rssi ?? -999;
+    if (ra !== rb) return rb - ra;
+    return (a.name || "").localeCompare(b.name || "");
+  });
+
+  if (devs.length === 0) {
+    const roleHint =
+      role === "hrm"
+        ? "Enable HR Broadcast on your watch or put on your chest strap."
+        : role === "trainer"
+          ? "Make sure your smart trainer is powered on or spin the cranks."
+          : "Wake up your BLE accessory or put it into pairing mode.";
+    $("scan-list").innerHTML = `<div class="empty-state">Listening for matching devices… ${roleHint} (${state.scanTotalSeen} other BLE devices seen; enable <strong>Show all BLE devices</strong> if needed.)</div>`;
+    return;
+  }
+
+  $("scan-list").innerHTML = devs
+    .map((d) => {
+      const labels = (d.service_labels || [])
+        .map((l) => `<span class="svc-pill">${esc(l)}</span>`)
+        .join("");
+      const pairedTag = d.already_paired ? `<span class="svc-pill subscribed">Currently Paired</span>` : "";
+      return `
+        <button class="scan-item" type="button" data-addr="${esc(d.address)}" data-name="${esc(d.name || "")}" data-rssi="${esc(d.rssi ?? "")}">
+          <div class="scan-item-top">
+            <div>
+              <div class="dev-name">${esc(d.name || "<unnamed>")}</div>
+              <div class="dev-mac">${esc(d.address)}</div>
+            </div>
+            ${renderRssi(d.rssi, d.signal_bars, d.signal_label)}
+          </div>
+          <div class="service-pills">${pairedTag}${labels}</div>
+        </button>
+      `;
+    })
+    .join("");
+
+  $("scan-list").querySelectorAll(".scan-item").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const address = btn.getAttribute("data-addr");
+      const name = btn.getAttribute("data-name");
+      const rssiRaw = btn.getAttribute("data-rssi");
+      const last_rssi = rssiRaw !== "" ? Number(rssiRaw) : null;
+      closeScanModal();
+      try {
+        await apiFetch(`/api/devices/${encodeURIComponent(role)}`, {
+          method: "PUT",
+          body: JSON.stringify({ address, name, last_rssi }),
+        });
+        toast(`Paired ${name || address}`);
+      } catch (err) {
+        toast(`Error: ${err.message}`);
+      }
+    });
+  });
+}
+
+async function startContinuousScan() {
+  state.scanSessionId += 1;
+  const sessionId = state.scanSessionId;
+  if (state.scanAbort) {
+    state.scanAbort.abort();
+  }
+  state.scanFound = new Map();
+  state.scanTotalSeen = 0;
+
   const role = state.scanRole;
   const includeAll = $("scan-show-all").checked;
+  const roleLabel = role === "hrm" ? "heart rate monitors" : role === "trainer" ? "smart trainers" : "BLE devices";
+
   $("scan-status").hidden = false;
-  $("scan-status-text").textContent = "Scanning nearby BLE devices (6s)…";
-  $("btn-rescan").disabled = true;
-  $("scan-list").innerHTML = "";
+  $("scan-status-text").textContent = `Scanning continuously for ${roleLabel}… wake up your device or press pairing buttons.`;
+  renderScanList();
 
-  try {
-    const data = await apiFetch("/api/scan", {
-      method: "POST",
-      body: JSON.stringify({ role, timeout: 6.0, include_all: includeAll }),
-    });
-    const devs = data.devices || [];
-    if (devs.length === 0) {
-      $("scan-list").innerHTML = `<div class="empty-state">No matching devices found (${data.total_seen} other BLE devices seen). Wake up your device or enable <strong>Show all BLE devices</strong>.</div>`;
-    } else {
-      $("scan-list").innerHTML = devs
-        .map((d) => {
-          const labels = (d.service_labels || [])
-            .map((l) => `<span class="svc-pill">${esc(l)}</span>`)
-            .join("");
-          const pairedTag = d.already_paired ? `<span class="svc-pill subscribed">Paired</span>` : "";
-          return `
-            <button class="scan-item" type="button" data-addr="${esc(d.address)}" data-name="${esc(d.name || "")}" data-rssi="${esc(d.rssi ?? "")}">
-              <div class="scan-item-top">
-                <div>
-                  <div class="dev-name">${esc(d.name || "<unnamed>")}</div>
-                  <div class="dev-mac">${esc(d.address)}</div>
-                </div>
-                ${renderRssi(d.rssi, d.signal_bars, d.signal_label)}
-              </div>
-              <div class="service-pills">${pairedTag}${labels}</div>
-            </button>
-          `;
-        })
-        .join("");
-
-      $("scan-list").querySelectorAll(".scan-item").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const address = btn.getAttribute("data-addr");
-          const name = btn.getAttribute("data-name");
-          const rssiRaw = btn.getAttribute("data-rssi");
-          const last_rssi = rssiRaw !== "" ? Number(rssiRaw) : null;
-          try {
-            await apiFetch(`/api/devices/${encodeURIComponent(role)}`, {
-              method: "PUT",
-              body: JSON.stringify({ address, name, last_rssi }),
-            });
-            $("scan-modal").hidden = true;
-            toast(`Paired ${name || address}`);
-          } catch (err) {
-            toast(`Error: ${err.message}`);
-          }
-        });
+  let sweep = 0;
+  while (state.scanSessionId === sessionId && !$("scan-modal").hidden) {
+    sweep += 1;
+    const ctrl = new AbortController();
+    state.scanAbort = ctrl;
+    try {
+      const res = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, timeout: 4.0, include_all: includeAll }),
+        signal: ctrl.signal,
       });
+      if (state.scanSessionId !== sessionId) break;
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Scan failed (${res.status})`);
+      }
+      state.scanTotalSeen = data.total_seen || 0;
+      const now = Date.now();
+      for (const dev of data.devices || []) {
+        state.scanFound.set(dev.address.toLowerCase(), { ...dev, _seenAt: now });
+      }
+      $("scan-status-text").textContent = `Scanning continuously for ${roleLabel} (sweep #${sweep}, ${state.scanFound.size} found)…`;
+      renderScanList();
+    } catch (err) {
+      if (err.name === "AbortError" || state.scanSessionId !== sessionId) break;
+      $("scan-status-text").textContent = `Scan retry after error: ${err.message}`;
     }
-  } catch (err) {
-    $("scan-list").innerHTML = `<div class="error-banner">Scan failed: ${esc(err.message)}</div>`;
-  } finally {
-    $("scan-status").hidden = true;
-    $("btn-rescan").disabled = false;
+    if (state.scanSessionId !== sessionId) break;
+    await new Promise((r) => setTimeout(r, 400));
   }
 }
 
@@ -488,9 +557,9 @@ document.querySelectorAll("[data-scan-role]").forEach((btn) => {
   btn.addEventListener("click", () => openScanModal(btn.getAttribute("data-scan-role")));
 });
 
-$("btn-close-scan").addEventListener("click", () => ($("scan-modal").hidden = true));
-$("btn-rescan").addEventListener("click", triggerScan);
-$("scan-show-all").addEventListener("change", triggerScan);
+$("btn-close-scan").addEventListener("click", closeScanModal);
+$("btn-rescan").addEventListener("click", startContinuousScan);
+$("scan-show-all").addEventListener("change", startContinuousScan);
 
 $("btn-reconnect-trainer").addEventListener("click", async () => {
   await apiFetch("/api/devices/trainer/reconnect", { method: "POST" });
@@ -566,10 +635,11 @@ $("btn-copy-diag").addEventListener("click", async () => {
 });
 
 // Close modals on backdrop tap
-["scan-modal", "settings-modal"].forEach((id) => {
-  $(id).addEventListener("click", (e) => {
-    if (e.target === $(id)) $(id).hidden = true;
-  });
+$("scan-modal").addEventListener("click", (e) => {
+  if (e.target === $("scan-modal")) closeScanModal();
+});
+$("settings-modal").addEventListener("click", (e) => {
+  if (e.target === $("settings-modal")) $("settings-modal").hidden = true;
 });
 
 // Boot
