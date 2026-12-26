@@ -643,6 +643,11 @@ class WattBridgeWebApp:
             if mode not in ("power", "hr"):
                 return web.json_response({"error": "mode must be 'power' or 'hr'"}, status=400)
             ml.mode = mode
+        if "color_style" in body:
+            style = str(body["color_style"]).strip().lower()
+            if style not in ("zones", "gradient"):
+                return web.json_response({"error": "color_style must be 'zones' or 'gradient'"}, status=400)
+            ml.color_style = style
         if "ftp" in body and body["ftp"] is not None:
             ml.ftp = max(50, min(600, int(body["ftp"])))
         if "max_hr" in body and body["max_hr"] is not None:
@@ -653,6 +658,10 @@ class WattBridgeWebApp:
             ml.idle_brightness = max(1, min(100, int(body["idle_brightness"])))
         if "idle_timeout_s" in body and body["idle_timeout_s"] is not None:
             ml.idle_timeout_s = max(5, min(3600, int(body["idle_timeout_s"])))
+        if "transition_s" in body and body["transition_s"] is not None:
+            ml.transition_s = round(max(0.0, min(5.0, float(body["transition_s"]))), 2)
+        if "power_smoothing_s" in body and body["power_smoothing_s"] is not None:
+            ml.power_smoothing_s = round(max(1.0, min(15.0, float(body["power_smoothing_s"]))), 1)
 
         save_config(self.config, self.config_path)
         self.lights.update_config(ml)
@@ -797,6 +806,7 @@ class WattBridgeWebApp:
             if self._lights_task is not None:
                 self._lights_task.cancel()
                 await asyncio.gather(self._lights_task, return_exceptions=True)
+            await self.lights.aclose()
             if self._ws_broadcast_task is not None:
                 self._ws_broadcast_task.cancel()
                 await asyncio.gather(self._ws_broadcast_task, return_exceptions=True)

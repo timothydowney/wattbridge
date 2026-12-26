@@ -120,6 +120,28 @@ def rgb_tuple_to_int(r: int, g: int, b: int) -> int:
     )
 
 
+def rgb_int_to_tuple(rgb: int) -> tuple[int, int, int]:
+    """Unpack a 24-bit Meross RGB integer into (r, g, b) 0..255 components."""
+    val = int(rgb) & 0xFFFFFF
+    return ((val >> 16) & 0xFF, (val >> 8) & 0xFF, val & 0xFF)
+
+
+def rgb_int_to_hex(rgb: int) -> str:
+    """Format a 24-bit RGB integer as '#RRGGBB'."""
+    return f"#{int(rgb) & 0xFFFFFF:06X}"
+
+
+def interpolate_rgb(start_rgb: int, end_rgb: int, t: float) -> int:
+    """Linearly interpolate between two 24-bit RGB colors for ``t`` in [0, 1]."""
+    clamped = max(0.0, min(1.0, float(t)))
+    r1, g1, b1 = rgb_int_to_tuple(start_rgb)
+    r2, g2, b2 = rgb_int_to_tuple(end_rgb)
+    r = round(r1 + (r2 - r1) * clamped)
+    g = round(g1 + (g2 - g1) * clamped)
+    b = round(b1 + (b2 - b1) * clamped)
+    return rgb_tuple_to_int(r, g, b)
+
+
 def hex_to_rgb_int(color_hex: str) -> int:
     """Convert '#RRGGBB' (or 'RRGGBB') into a 24-bit integer."""
     cleaned = color_hex.strip().lstrip("#")
