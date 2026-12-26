@@ -154,13 +154,13 @@ def compute_pipeline_health(
     devices = hub_snap.get("devices", [])
     total = len(devices)
     connected = sum(1 for d in devices if d.get("status") == "connected")
-    connecting = sum(1 for d in devices if d.get("status") == "connecting")
+    active_wait = sum(1 for d in devices if d.get("status") in ("connecting", "searching"))
 
     if total == 0:
         sensors_state = {"level": "idle", "summary": "No devices paired"}
     elif connected == total:
         sensors_state = {"level": "ok", "summary": f"{connected}/{total} connected"}
-    elif connected > 0 or connecting > 0:
+    elif connected > 0 or active_wait > 0:
         sensors_state = {"level": "warn", "summary": f"{connected}/{total} connected"}
     else:
         sensors_state = {"level": "error", "summary": f"0/{total} connected"}
@@ -364,6 +364,15 @@ class WattBridgeWebApp:
     async def handle_index(self, _request: web.Request) -> web.FileResponse:
         return web.FileResponse(STATIC_DIR / "index.html")
 
+    async def handle_favicon(self, _request: web.Request) -> web.Response:
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+            '<rect width="64" height="64" rx="16" fill="#fc6719"/>'
+            '<path d="M36 10L16 36h14l-2 18 20-26H34l2-18z" fill="#fff"/>'
+            "</svg>"
+        )
+        return web.Response(text=svg, content_type="image/svg+xml")
+
     async def handle_status(self, _request: web.Request) -> web.Response:
         return web.json_response(self.build_status())
 
@@ -377,7 +386,8 @@ class WattBridgeWebApp:
         timeout = max(2.0, min(timeout, 20.0))
         include_all = bool(body.get("include_all", False))
 
-        async with self._scan_lock:
+        # Serialize UI scans with BleHub's scan/connect lock to prevent WinRT/BlueZ radio collisions.
+        async with self._scan_lock, self.hub.ble_op_lock:
             try:
                 raw_records = await self.scanner_fn(timeout)
             except Exception as exc:
@@ -551,6 +561,7 @@ class WattBridgeWebApp:
     def create_web_app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/", self.handle_index)
+        app.router.add_get("/favicon.ico", self.handle_favicon)
         app.router.add_static("/static", STATIC_DIR, show_index=False)
         app.router.add_get("/api/status", self.handle_status)
         app.router.add_post("/api/scan", self.handle_scan)

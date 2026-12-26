@@ -48,7 +48,7 @@ function renderRssi(rssi, bars, label) {
 
 function statusBadgeClass(status) {
   if (status === "connected") return "badge-ok";
-  if (status === "connecting") return "badge-warn";
+  if (status === "connecting" || status === "searching") return "badge-warn";
   if (status === "disconnected") return "badge-err";
   return "badge-idle";
 }
