@@ -48,6 +48,22 @@ DEFAULT_ALLOWED_SERVICES: set[str] = {
 
 BATTERY_SERVICE_UUID = "0000180f-0000-1000-8000-00805f9b34fb"
 BATTERY_LEVEL_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
+HEART_RATE_MEASUREMENT_CHAR_UUID = "00002a37-0000-1000-8000-00805f9b34fb"
+CSC_MEASUREMENT_CHAR_UUID = "00002a5b-0000-1000-8000-00805f9b34fb"
+CYCLING_POWER_MEASUREMENT_CHAR_UUID = "00002a63-0000-1000-8000-00805f9b34fb"
+FTMS_INDOOR_BIKE_CHAR_UUID = "00002ad2-0000-1000-8000-00805f9b34fb"
+
+# Read-only telemetry characteristics to subscribe to immediately upon BLE connect,
+# even before a DirCon client (Zwift) connects:
+# - Keeps Garmin watches (e.g. Epix Pro) from dropping idle BLE HR links after ~60s.
+# - Populates live Watts, RPM, and BPM in the WattBridge Web UI right away.
+# Control/handshake characteristics (e.g. 0xFC82, Tacx FE-C) remain strictly driven by Zwift.
+KEEP_ALIVE_NOTIFY_CHARS: set[str] = {
+    HEART_RATE_MEASUREMENT_CHAR_UUID,
+    CSC_MEASUREMENT_CHAR_UUID,
+    CYCLING_POWER_MEASUREMENT_CHAR_UUID,
+    FTMS_INDOOR_BIKE_CHAR_UUID,
+}
 
 NotificationCallback = Callable[[str, bytes], Awaitable[None] | None]
 
@@ -426,7 +442,7 @@ class BleHub:
         dev = self._devices.get(dev_id)
         if dev is None or dev.client is None or not dev.client.is_connected:
             return
-        want = bool(self._subscribers.get(char_uuid))
+        want = bool(self._subscribers.get(char_uuid)) or (char_uuid in KEEP_ALIVE_NOTIFY_CHARS)
         have = char_uuid in dev.active_ble_notifies
 
         if want and not have:
@@ -660,20 +676,23 @@ class BleHub:
                     ", ".join(dev.services),
                 )
 
-                # Re-attach any active downstream notification subscriptions after reconnect.
-                for cu, subs in list(self._subscribers.items()):
-                    if subs:
-                        vchar = self._char_to_device.get(cu)
-                        if vchar and vchar.device_id == dev.device_id:
-                            try:
-                                await self._sync_ble_notify(dev.device_id, cu)
-                            except Exception as exc:
-                                logger.warning(
-                                    "[%s] Failed to re-enable notify on %s: %s",
-                                    dev.device_id,
-                                    cu,
-                                    self._format_exc(exc),
-                                )
+                # Re-attach active downstream subscriptions AND keep-alive characteristics
+                # (e.g. 0x2A37 Heart Rate so Garmin watches don't drop idle links after ~60s).
+                chars_to_enable = {
+                    cu for cu, subs in list(self._subscribers.items()) if subs
+                } | set(KEEP_ALIVE_NOTIFY_CHARS)
+                for cu in chars_to_enable:
+                    vchar = self._char_to_device.get(cu)
+                    if vchar and vchar.device_id == dev.device_id and (vchar.dircon_properties & 0x04):
+                        try:
+                            await self._sync_ble_notify(dev.device_id, cu)
+                        except Exception as exc:
+                            logger.warning(
+                                "[%s] Failed to enable notify on %s: %s",
+                                dev.device_id,
+                                cu,
+                                self._format_exc(exc),
+                            )
 
                 # Stay connected until disconnect or manual reconnect trigger,
                 # refreshing Battery Level (0x2A19) periodically when supported.
@@ -712,7 +731,14 @@ class BleHub:
                 dev.services = []
                 if self._running:
                     dev.status = "searching"
-                    await self._rebuild_gatt_table()
+                    try:
+                        await self._rebuild_gatt_table()
+                    except Exception as exc:
+                        logger.warning(
+                            "[%s] Error rebuilding GATT table on cleanup: %s",
+                            dev.device_id,
+                            self._format_exc(exc),
+                        )
                     await asyncio.sleep(self.reconnect_interval_s)
                 else:
                     dev.status = "disconnected"
@@ -763,6 +789,9 @@ class BleHub:
             self._char_to_device = new_chars
 
         if changed and self._on_gatt_changed is not None:
-            res = self._on_gatt_changed()
-            if asyncio.iscoroutine(res):
-                await res
+            try:
+                res = self._on_gatt_changed()
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception as exc:
+                logger.warning("on_gatt_changed callback failed: %s", self._format_exc(exc))

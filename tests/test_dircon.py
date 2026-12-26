@@ -340,3 +340,38 @@ def test_ble_hub_dynamic_targets_and_rssi_snapshot() -> None:
         assert [d["role"] for d in hub.status_snapshot()["devices"]] == ["trainer"]
 
     asyncio.run(_run())
+
+
+def test_refresh_mdns_uses_cooperating_responders_and_serializes() -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class _FakeAsyncZeroconf:
+        async def async_unregister_service(self, info: Any) -> None:
+            calls.append(("unregister", {"name": info.name}))
+            await asyncio.sleep(0.01)
+
+        async def async_register_service(self, info: Any, **kwargs: Any) -> None:
+            calls.append(("register", {"name": info.name, **kwargs}))
+            await asyncio.sleep(0.01)
+
+    async def _run() -> None:
+        hub = FakeBleHub()
+        server = DirConServer(
+            hub,  # type: ignore[arg-type]
+            device_name="WattBridge 29DE",
+            mac_address="C9:65:0D:ED:29:DE",
+            serial_number="29DE",
+            advertise_ip="127.0.0.1",
+            port=36866,
+        )
+        server._aiozc = _FakeAsyncZeroconf()  # type: ignore[assignment]
+        await asyncio.gather(server.refresh_mdns(), server.refresh_mdns())
+
+        # Calls must be strictly serialized (register, unregister, register) and pass cooperating_responders=True.
+        assert [c[0] for c in calls] == ["register", "unregister", "register"]
+        for action, meta in calls:
+            if action == "register":
+                assert meta["cooperating_responders"] is True
+                assert meta["strict"] is False
+
+    asyncio.run(_run())

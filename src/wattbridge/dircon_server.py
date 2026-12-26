@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from zeroconf import IPVersion
+from zeroconf import InterfaceChoice, IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
 from wattbridge.ble_hub import BleHub, TargetDeviceConfig
@@ -121,6 +121,7 @@ class DirConServer:
         self._server: asyncio.AbstractServer | None = None
         self._aiozc: AsyncZeroconf | None = None
         self._service_info: AsyncServiceInfo | None = None
+        self._mdns_lock = asyncio.Lock()
         self._clients: dict[asyncio.StreamWriter, DirConClientStats] = {}
         self.extra_mdns_uuids: list[str] = []
         self._last_mdns_txt: dict[str, str] = {}
@@ -133,7 +134,14 @@ class DirConServer:
         )
         logger.info("DirCon TCP server listening on %s:%d", self.bind_host, self.port)
 
-        self._aiozc = AsyncZeroconf(ip_version=IPVersion.V4Only)
+        # Bind mDNS explicitly to the chosen LAN IPv4 interface so Windows doesn't
+        # misroute multicast onto loopback or WSL/Hyper-V virtual adapters.
+        interfaces: list[str] | InterfaceChoice = (
+            [self.advertise_ip]
+            if self.advertise_ip and self.advertise_ip != "127.0.0.1"
+            else InterfaceChoice.Default
+        )
+        self._aiozc = AsyncZeroconf(interfaces=interfaces, ip_version=IPVersion.V4Only)
         await self.refresh_mdns()
 
     async def stop(self) -> None:
@@ -218,44 +226,65 @@ class DirConServer:
 
     async def refresh_mdns(self) -> None:
         """Register or update the `_wahoo-fitness-tnp._tcp.local.` mDNS advertisement."""
-        if self._aiozc is None:
-            return
-        service_uuids = self.hub.get_service_uuids() + list(self.extra_mdns_uuids)
-        txt = build_mdns_txt_properties(
-            mac_address=self.mac_address,
-            serial_number=self.serial_number,
-            service_uuids=service_uuids,
-        )
-        safe_host = "".join(
-            ch if (ch.isalnum() or ch == "-") else "-"
-            for ch in self.device_name.lower()
-        ).strip("-") or "wattbridge"
-        info = AsyncServiceInfo(
-            type_=DIRCON_MDNS_SERVICE_TYPE,
-            name=f"{self.device_name}.{DIRCON_MDNS_SERVICE_TYPE}",
-            addresses=[socket.inet_aton(self.advertise_ip)],
-            port=self.port,
-            properties=txt,
-            server=f"{safe_host}.local.",
-        )
+        async with self._mdns_lock:
+            if self._aiozc is None:
+                return
+            service_uuids = self.hub.get_service_uuids() + list(self.extra_mdns_uuids)
+            if not service_uuids:
+                # Don't advertise an empty ble-service-uuids TXT record — Zwift can cache
+                # an empty bridge and ignore it until restarted.
+                if self._service_info is not None:
+                    try:
+                        await self._aiozc.async_unregister_service(self._service_info)
+                    except Exception:
+                        logger.debug("Ignoring mDNS unregister error when services empty", exc_info=True)
+                    self._service_info = None
+                self._last_mdns_txt = {}
+                logger.info("DirCon mDNS paused (waiting for upstream BLE services)")
+                return
 
-        if self._service_info is not None:
-            # zeroconf's async_update_service enforces strict 15-byte service type length,
-            # so re-register with strict=False whenever TXT records change.
-            try:
-                await self._aiozc.async_unregister_service(self._service_info)
-            except Exception:
-                logger.debug("Ignoring mDNS unregister error during refresh", exc_info=True)
-        await self._aiozc.async_register_service(info, strict=False)
-        self._last_mdns_txt = dict(txt)
-        logger.info(
-            "mDNS registered: %s at %s:%d TXT=%s",
-            info.name,
-            self.advertise_ip,
-            self.port,
-            txt,
-        )
-        self._service_info = info
+            txt = build_mdns_txt_properties(
+                mac_address=self.mac_address,
+                serial_number=self.serial_number,
+                service_uuids=service_uuids,
+            )
+            safe_host = "".join(
+                ch if (ch.isalnum() or ch == "-") else "-"
+                for ch in self.device_name.lower()
+            ).strip("-") or "wattbridge"
+            info = AsyncServiceInfo(
+                type_=DIRCON_MDNS_SERVICE_TYPE,
+                name=f"{self.device_name}.{DIRCON_MDNS_SERVICE_TYPE}",
+                addresses=[socket.inet_aton(self.advertise_ip)],
+                port=self.port,
+                properties=txt,
+                server=f"{safe_host}.local.",
+            )
+
+            if self._service_info is not None:
+                # zeroconf's async_update_service enforces strict 15-byte service type length,
+                # so re-register with strict=False whenever TXT records change.
+                try:
+                    await self._aiozc.async_unregister_service(self._service_info)
+                except Exception:
+                    logger.debug("Ignoring mDNS unregister error during refresh", exc_info=True)
+            # cooperating_responders=True avoids NonUniqueNameException when rapidly
+            # re-registering our own service name while zeroconf's cache still holds our
+            # previous advertisement/goodbye record.
+            await self._aiozc.async_register_service(
+                info,
+                cooperating_responders=True,
+                strict=False,
+            )
+            self._last_mdns_txt = dict(txt)
+            logger.info(
+                "mDNS registered: %s at %s:%d TXT=%s",
+                info.name,
+                self.advertise_ip,
+                self.port,
+                txt,
+            )
+            self._service_info = info
 
     async def _handle_client(
         self,
