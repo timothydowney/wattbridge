@@ -157,10 +157,28 @@ Saved raw dumps:
     * *Note:* Alpine **incline/decline gradient simulation** still works automatically through the Neo 2T—only handlebar steering is omitted (while Click v2 provides button steering + virtual shifting).
 
 ### Agreed Production Architecture (Option B — DirCon)
-* **Over LAN DirCon (0 Apple TV BLE slots):** Tacx Neo 2T (Power, Cadence, Controllable Resistance, Road Feel, Alpine grade sync, Zwift Virtual Shifting `0xFC82`) + Garmin Epix Pro Gen 2 (Heart Rate `0x180D`).
+* **Over LAN DirCon (0 Apple TV BLE slots):** Primary Smart Trainer (any FTMS / CPS / Tacx FE-C / Zwift Virtual Shifting `0xFC82` trainer) + Heart Rate Monitor (`0x180D`) + optional accessories.
 * **Over Native Apple TV BLE (2 of 2 slots):** Both Zwift Click v2 pods (`0x0A` & `0x0B`).
-* **Next Milestone:** Add a lightweight local **Web UI** (BLE scanner, device selection/persistence, live connection & packet telemetry status) and prepare clean **Raspberry Pi** deployment (`systemd` service).
-* **Future Optional Stretch (Low Priority):** Revisit Alpine steering either by testing `347b0001` (Sterzo) / `a026ee0d` (KICKR Bike) inside the TCP `0x01 Discover Services` table + steering translation shim, or by unifying Click v2 into a single `Zwift SF2` BLE peripheral on the Pi.
+
+### Open-Source & Product Design Notes (Think Ahead)
+* **License:** MIT License (pending final project name selection).
+* **Trainer-Agnostic Naming & Multi-Trainer Households:**
+  * Avoid hardcoding trainer model names (e.g., `"Neo 2T"`) so older Wahoo KICKRs, Tacx, Elite, Saris, etc. work naturally.
+  * Default mDNS broadcast name: `<ProjectName> <ShortID>` (using the primary trainer's serial snippet or last 4 MAC hex characters, e.g., `FreeHub 07103` or `FreeHub 70A9`), with a user-editable custom name override in config/UI so multi-trainer pain caves can distinguish devices cleanly.
+  * Support multiple independent bridge instances on the same LAN (distinct TCP ports `36866+`, distinct mDNS names/MACs, strict MAC binding).
+* **Web UI Pairing & Troubleshooting Vision:**
+  * Zwift-inspired tile layout: **Trainer**, **Heart Rate**, **Accessories**, plus a **DirCon Output / Apple TV Client** status panel.
+  * Clicking a tile launches a live BLE scan showing device name, MAC, decoded service badges (`FTMS`, `CPS`, `FE-C`, `ZVS`, `HR`), and **RSSI signal strength** (dBm + signal bars) to aid Raspberry Pi placement and RF troubleshooting.
+  * Once saved to config, tiles show live confirmation (`Connected` / `Connecting` / `Disconnected`, RSSI, proxied services, live packet/HR/power heartbeat, last error, and quick reconnect/rescan controls).
+
+### Research Backlog (Deferred for Later)
+1. **Zwift Controller Masquerading + Alpine Steering Sensor Fusion:**
+   * Investigate whether the bridge (on Raspberry Pi BlueZ / ESP32 NimBLE) can act as a BLE peripheral masquerading as a Zwift controller (e.g., unified unencrypted `Zwift SF2` / Zwift Ride, or proxied Click v2) while **combining inputs**:
+     * **Virtual shifting & menu buttons** read from the real **Zwift Click v2** pods (`0xFC82`), AND
+     * **Physical handlebar steering** read from the **Tacx Alpine** (`fe031008`) — injected into the emulated controller's steering channel!
+   * *Why it's compelling:* Would deliver real Alpine handlebar steering + all Click v2 buttons simultaneously inside Zwift while consuming only **1** Apple TV BLE slot (or potentially 0 if a DirCon control path works).
+2. **Sterzo / KICKR Bike Virtual Steering Service over DirCon:**
+   * Test whether returning `347b0001-...` (Elite Sterzo) or `a026ee0d-...` (Wahoo KICKR Bike) inside the TCP `0x01 Discover Services` response (not just mDNS TXT) surfaces steering in Zwift's *Controls* tile over DirCon.
 
 ### Planned UX & Architecture Notes
 * **Lean prototype first:** CLI-only (`btbridge-dircon`) while validating Zwift Apple TV discovery, resistance control, and Virtual Shifting.
