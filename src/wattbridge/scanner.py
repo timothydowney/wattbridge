@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from datetime import datetime, timezone
 import json
-from pathlib import Path
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 # Standard Bluetooth SIG Base UUID suffix for 16-bit UUID expansion.
@@ -236,7 +236,7 @@ def _import_bleak() -> tuple[Any, Any]:
             "  pip install -e .",
             file=sys.stderr,
         )
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     return BleakScanner, BleakClient
 
 
@@ -287,7 +287,8 @@ def print_scan_results(records: list[dict[str, Any]], show_all: bool) -> list[di
             print(f"({hidden_count} other BLE devices were seen; re-run with --all to show them.)")
         return displayed
 
-    print(f"\nFound {len(displayed)} device(s)" + (f" ({hidden_count} other BLE devices hidden; use --all)" if hidden_count else "") + ":\n")
+    hidden_note = f" ({hidden_count} other BLE devices hidden; use --all)" if hidden_count else ""
+    print(f"\nFound {len(displayed)} device(s){hidden_note}:\n")
     for idx, rec in enumerate(displayed, start=1):
         star = "*" if rec["interesting"] else " "
         name = rec["name"] or "<unnamed>"
@@ -467,9 +468,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     insp_p = sub.add_parser("inspect", help="Connect to devices and dump full GATT services & characteristics.")
     insp_p.add_argument("--timeout", type=float, default=10.0, help="Initial scan duration in seconds (default: 10).")
-    insp_p.add_argument("--connect-timeout", type=float, default=15.0, help="Per-device BLE connect timeout in seconds.")
+    insp_p.add_argument(
+        "--connect-timeout",
+        type=float,
+        default=15.0,
+        help="Per-device BLE connect timeout in seconds.",
+    )
     insp_p.add_argument("--address", action="append", default=[], help="Exact BLE address to inspect (repeatable).")
-    insp_p.add_argument("--match", action="append", default=[], help="Case-insensitive name substring to auto-inspect (repeatable).")
+    insp_p.add_argument(
+        "--match",
+        action="append",
+        default=[],
+        help="Case-insensitive name substring to auto-inspect (repeatable).",
+    )
     insp_p.add_argument("--all", action="store_true", help="Show all BLE devices when selecting interactively.")
     insp_p.add_argument("--save", action="store_true", help="Save full GATT inspection JSON into docs/device-scans/.")
     insp_p.add_argument("--out-dir", type=Path, default=None, help="Custom output directory for --save.")

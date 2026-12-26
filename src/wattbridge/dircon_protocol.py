@@ -29,10 +29,10 @@ Protocol overview (big-endian):
 
 from __future__ import annotations
 
+import struct
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import IntEnum, IntFlag
-import struct
-from typing import Iterable
 from uuid import UUID
 
 DIRCON_VERSION = 0x01

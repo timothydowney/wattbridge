@@ -20,3 +20,5 @@ Thumbs.db
 # Local runtime config / secrets
 .env
 *.local.json
+wattbridge.json
+wattbridge.json.tmp
