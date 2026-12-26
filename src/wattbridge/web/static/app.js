@@ -344,6 +344,136 @@ function renderDiagnostics(status) {
   `;
 }
 
+function renderLightsTile(status) {
+  const l = status.lights;
+  if (!l) return;
+
+  const tile = $("tile-lights");
+  const badge = $("lights-status");
+  const body = $("lights-body");
+  const btnProbe = $("btn-probe-lights");
+  const btnTest = $("btn-test-lights");
+  const btnRevert = $("btn-revert-lights");
+  const btnCfg = $("btn-config-lights");
+
+  btnCfg.textContent = l.configured ? "Light Settings" : "Configure Lights";
+  btnProbe.hidden = !l.configured;
+  btnTest.hidden = !l.configured;
+  btnRevert.hidden = !(l.configured && l.has_saved_state);
+
+  if (!l.configured) {
+    tile.classList.remove("is-connected");
+    badge.className = "status-badge badge-idle";
+    badge.textContent = "Unpaired";
+    body.innerHTML = `<div class="empty-state">Optional. Enter your Meross strip IP (e.g. <code>192.168.50.117</code>) and fetch your local key once to drive room lighting from live Power or Heart Rate zones.</div>`;
+    return;
+  }
+
+  tile.classList.toggle("is-connected", Boolean(l.connected));
+  if (l.last_error && !l.connected) {
+    badge.className = "status-badge badge-err";
+    badge.textContent = "Unreachable";
+  } else if (l.connected) {
+    badge.className = "status-badge badge-ok";
+    badge.textContent =
+      l.phase === "active" && l.zone_name
+        ? `Connected · ${l.zone_name}`
+        : l.phase === "idle_ambient"
+          ? "Connected · Idle"
+          : "Connected";
+  } else {
+    badge.className = "status-badge badge-warn";
+    badge.textContent = "Not Verified";
+  }
+
+  const swatchColor = l.color_hex || "var(--surface-2)";
+  const swatchGlow = l.color_hex ? `box-shadow: 0 0 12px ${l.color_hex}88;` : "";
+  const previewTitle =
+    l.phase === "active"
+      ? `${l.zone_name || "Active"} · ${l.metric_label || ""}`
+      : l.phase === "idle_ambient"
+        ? `Idle Ambient · Warm White (${l.idle_brightness}%)`
+        : l.phase === "reverted"
+          ? l.metric_label || "Reverted to saved state"
+          : l.enabled
+            ? `Ready — waiting for ${l.mode === "hr" ? "heart rate" : "pedaling"}`
+            : "Zone lighting paused";
+
+  const stripTitle = l.strip_model ? `Meross ${l.strip_model.toUpperCase()}` : "Meross Light Strip";
+  const addrLine = l.mac_address ? `${l.host} · ${l.mac_address.toUpperCase()}` : l.host;
+  const targetMeta = l.mode === "hr" ? `Max HR ${l.max_hr} BPM` : `FTP ${l.ftp} W`;
+  const autoIpPill =
+    l.device_uuid || l.mac_address
+      ? `<span class="svc-pill subscribed" title="Will automatically locate strip on LAN if DHCP IP changes">Auto-IP ✓</span>`
+      : "";
+
+  body.innerHTML = `
+    <div class="dev-header-line">
+      <div>
+        <div class="dev-name">${esc(stripTitle)}</div>
+        <div class="dev-mac">${esc(addrLine)}</div>
+      </div>
+      <div class="dev-meta-widgets">
+        ${autoIpPill}
+        <span class="svc-pill ${l.has_key ? "subscribed" : ""}">${l.has_key ? "Local Key ✓" : "No Key"}</span>
+      </div>
+    </div>
+    <div class="lights-controls-bar">
+      <label class="toggle">
+        <input type="checkbox" id="inline-light-enabled" ${l.enabled ? "checked" : ""} />
+        <span>Auto Zone Lights</span>
+      </label>
+      <div class="segmented" role="group" aria-label="Zone lighting source">
+        <button class="seg-btn ${l.mode === "power" ? "active" : ""}" type="button" data-light-mode="power">⚡ Power</button>
+        <button class="seg-btn ${l.mode === "hr" ? "active" : ""}" type="button" data-light-mode="hr">❤️ Heart Rate</button>
+      </div>
+    </div>
+    <div class="zone-preview-bar">
+      <span class="zone-swatch" style="background:${esc(swatchColor)};${swatchGlow}"></span>
+      <div>
+        <div class="zone-preview-title">${esc(previewTitle)}</div>
+        <div class="zone-preview-sub">${esc(targetMeta)} · Ride ${l.brightness}% / Idle ${l.idle_brightness}%</div>
+      </div>
+    </div>
+    <div class="kv-grid">
+      <div class="kv-item"><span>Saved Pre-Ride</span><strong>${esc(l.saved_state_summary || "Not captured yet")}</strong></div>
+      <div class="kv-item"><span>Idle After</span><strong>${l.idle_timeout_s}s</strong></div>
+    </div>
+    ${l.last_error ? `<div class="error-banner">${esc(l.last_error)}</div>` : ""}
+  `;
+
+  const toggleEl = $("inline-light-enabled");
+  if (toggleEl) {
+    toggleEl.addEventListener("change", async (e) => {
+      try {
+        await apiFetch("/api/lights", {
+          method: "PUT",
+          body: JSON.stringify({ enabled: e.target.checked }),
+        });
+        toast(e.target.checked ? "Zone lighting enabled" : "Zone lighting paused");
+      } catch (err) {
+        toast(`Error: ${err.message}`);
+      }
+    });
+  }
+
+  body.querySelectorAll("[data-light-mode]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const mode = btn.getAttribute("data-light-mode");
+      if (mode === l.mode) return;
+      try {
+        await apiFetch("/api/lights", {
+          method: "PUT",
+          body: JSON.stringify({ mode }),
+        });
+        toast(mode === "hr" ? "Switched lights to Heart Rate zones" : "Switched lights to Power zones");
+      } catch (err) {
+        toast(`Error: ${err.message}`);
+      }
+    });
+  });
+}
+
 function renderAll(status) {
   state.status = status;
   $("broadcast-pill").textContent = `${status.dircon.device_name} · ${status.dircon.advertise_ip}:${status.dircon.port}`;
@@ -352,6 +482,7 @@ function renderAll(status) {
   renderHrmTile(status);
   renderDirConTile(status);
   renderExtrasTile(status);
+  renderLightsTile(status);
   renderDiagnostics(status);
 }
 
@@ -545,6 +676,39 @@ async function startContinuousScan() {
   }
 }
 
+function openLightsModal() {
+  const l = state.status?.lights || {};
+  $("light-enabled").checked = Boolean(l.enabled);
+  $("light-host").value = l.host || "";
+  $("light-key").value = "";
+  $("light-key-badge").hidden = !l.has_key;
+  $("light-key").placeholder = l.has_key
+    ? "Key saved (leave blank to keep)"
+    : "Paste key or fetch once below";
+  $("light-key-hint").textContent = l.has_key
+    ? "Local signing key is saved in wattbridge.json. Leave blank unless replacing it."
+    : "Stored locally in wattbridge.json; never sent to the cloud during rides.";
+  $("light-mode").value = l.mode || "power";
+  $("light-ftp").value = l.ftp || 220;
+  $("light-max-hr").value = l.max_hr || 185;
+  $("light-brightness").value = l.brightness || 80;
+  $("light-idle-brightness").value = l.idle_brightness || 20;
+  $("light-idle-timeout").value = l.idle_timeout_s || 120;
+  $("meross-password").value = "";
+  $("meross-mfa").value = "";
+  $("btn-fetch-meross-key").textContent = l.has_key ? "Re-fetch Local Key" : "Fetch Local Key";
+  const statusEl = $("light-fetch-status");
+  if (l.has_key && l.connected) {
+    statusEl.className = "ok-banner";
+    statusEl.textContent = `✓ Key saved & connected to ${(l.strip_model || "Meross strip").toUpperCase()} (${l.host})`;
+    statusEl.hidden = false;
+  } else {
+    statusEl.hidden = true;
+  }
+  $("meross-fetch-drawer").open = !l.has_key;
+  $("lights-modal").hidden = false;
+}
+
 // Settings Modal
 function openSettingsModal() {
   const cfg = state.status?.config || {};
@@ -628,6 +792,130 @@ $("btn-copy-url").addEventListener("click", async () => {
 $("btn-settings").addEventListener("click", openSettingsModal);
 $("btn-close-settings").addEventListener("click", () => ($("settings-modal").hidden = true));
 $("btn-cancel-settings").addEventListener("click", () => ($("settings-modal").hidden = true));
+
+$("btn-config-lights").addEventListener("click", openLightsModal);
+$("btn-close-lights").addEventListener("click", () => ($("lights-modal").hidden = true));
+$("btn-cancel-lights").addEventListener("click", () => ($("lights-modal").hidden = true));
+
+$("btn-fetch-meross-key").addEventListener("click", async () => {
+  const btn = $("btn-fetch-meross-key");
+  const statusEl = $("light-fetch-status");
+  const email = $("meross-email").value.trim();
+  const password = $("meross-password").value;
+  const mfa_code = $("meross-mfa").value.trim();
+  const host = $("light-host").value.trim();
+  if (!email || !password) {
+    statusEl.className = "error-banner";
+    statusEl.textContent = "Enter your Meross email and password first.";
+    statusEl.hidden = false;
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Connecting to Meross…";
+  statusEl.hidden = true;
+  try {
+    const res = await apiFetch("/api/lights/fetch-key", {
+      method: "POST",
+      body: JSON.stringify({ email, password, mfa_code, host }),
+    });
+    $("meross-password").value = "";
+    $("meross-mfa").value = "";
+    $("light-key-badge").hidden = false;
+    $("light-key").placeholder = "Key saved (leave blank to keep)";
+    $("light-key-hint").textContent = "Local signing key is saved in wattbridge.json. Leave blank unless replacing it.";
+    if (res.status) renderAll(res.status);
+    if (res.connected && res.strip_summary) {
+      statusEl.className = "ok-banner";
+      statusEl.textContent = `✓ Key saved & connected to ${res.strip_summary}`;
+      toast(`Connected to ${res.strip_summary}`);
+    } else if (res.probe_error) {
+      statusEl.className = "warn-banner";
+      statusEl.textContent = `✓ Key saved, but could not reach strip: ${res.probe_error}`;
+      toast("Key saved — check strip IP address");
+    } else {
+      statusEl.className = "ok-banner";
+      statusEl.textContent = "✓ Local key saved! Enter your strip IP above and click Save Lights.";
+      toast("Meross local key saved!");
+    }
+    statusEl.hidden = false;
+    btn.textContent = "✓ Key Saved";
+  } catch (err) {
+    statusEl.className = "error-banner";
+    statusEl.textContent = `Fetch failed: ${err.message}`;
+    statusEl.hidden = false;
+    btn.textContent = "Fetch Local Key";
+    toast(`Fetch failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btn-probe-lights").addEventListener("click", async () => {
+  const btn = $("btn-probe-lights");
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  try {
+    const res = await apiFetch("/api/lights/probe", { method: "POST" });
+    if (res.status) renderAll(res.status);
+    const l = res.status?.lights;
+    toast(l?.host ? `Connected to strip at ${l.host}` : "Strip connected");
+  } catch (err) {
+    toast(`Strip unreachable: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Reconnect";
+  }
+});
+
+$("lights-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    enabled: $("light-enabled").checked,
+    host: $("light-host").value.trim(),
+    mode: $("light-mode").value,
+    ftp: Number($("light-ftp").value) || 220,
+    max_hr: Number($("light-max-hr").value) || 185,
+    brightness: Number($("light-brightness").value) || 80,
+    idle_brightness: Number($("light-idle-brightness").value) || 20,
+    idle_timeout_s: Number($("light-idle-timeout").value) || 120,
+  };
+  const keyVal = $("light-key").value.trim();
+  if (keyVal) payload.key = keyVal;
+  try {
+    await apiFetch("/api/lights", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    $("lights-modal").hidden = true;
+    toast("Zone lighting settings saved");
+  } catch (err) {
+    toast(`Error: ${err.message}`);
+  }
+});
+
+$("btn-test-lights").addEventListener("click", async () => {
+  const btn = $("btn-test-lights");
+  btn.disabled = true;
+  btn.textContent = "Testing…";
+  try {
+    await apiFetch("/api/lights/test", { method: "POST" });
+    toast("Strip test complete (restored previous state)");
+  } catch (err) {
+    toast(`Test failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Test Strip";
+  }
+});
+
+$("btn-revert-lights").addEventListener("click", async () => {
+  try {
+    await apiFetch("/api/lights/revert", { method: "POST" });
+    toast("Reverted light strip to pre-ride state");
+  } catch (err) {
+    toast(`Revert failed: ${err.message}`);
+  }
+});
 $("settings-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
@@ -672,6 +960,9 @@ $("scan-modal").addEventListener("click", (e) => {
 });
 $("settings-modal").addEventListener("click", (e) => {
   if (e.target === $("settings-modal")) $("settings-modal").hidden = true;
+});
+$("lights-modal").addEventListener("click", (e) => {
+  if (e.target === $("lights-modal")) $("lights-modal").hidden = true;
 });
 
 // Boot
