@@ -1,19 +1,23 @@
 """Async BLE Central hub that connects to multiple cycling peripherals and
-presents a unified virtual GATT table for the DirCon server (and future web UI).
+presents a unified virtual GATT table, live telemetry, and runtime diagnostics
+for the DirCon server and Web UI.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import logging
-from typing import Any, Callable, Awaitable
+import time
+from typing import Any, Awaitable, Callable
 
 from bleak import BleakClient, BleakScanner
 
 from wattbridge.dircon_protocol import ble_properties_to_dircon
-from wattbridge.scanner import normalize_uuid
+from wattbridge.scanner import describe_service, normalize_uuid, short_uuid
+from wattbridge.telemetry import TelemetryTracker
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +51,11 @@ NotificationCallback = Callable[[str, bytes], Awaitable[None] | None]
 class TargetDeviceConfig:
     """Configuration for a single upstream BLE device to bridge."""
 
-    role: str  # e.g. "trainer", "hrm", "steering"
+    role: str  # e.g. "trainer", "hrm", "extra1"
     address: str | None = None
     name_contains: str | None = None
+    display_name: str = ""
+    last_rssi: int | None = None
     required: bool = False
 
 
@@ -75,13 +81,21 @@ class UpstreamDeviceState:
     config: TargetDeviceConfig
     resolved_address: str | None = None
     resolved_name: str = ""
+    rssi: int | None = None
+    rssi_updated_at: str | None = None
     status: str = "disconnected"  # disconnected | connecting | connected
     last_error: str | None = None
     connected_at: str | None = None
+    connected_monotonic: float | None = None
+    reconnect_count: int = 0
+    has_connected_once: bool = False
     services: list[str] = field(default_factory=list)
     notifications_forwarded: int = 0
+    last_notification_monotonic: float | None = None
+    recent_notify_times: deque[float] = field(default_factory=lambda: deque(maxlen=256))
     client: BleakClient | None = None
     active_ble_notifies: set[str] = field(default_factory=set)
+    reconnect_event: asyncio.Event | None = None
 
 
 class BleHub:
@@ -96,20 +110,18 @@ class BleHub:
         connect_timeout_s: float = 15.0,
         on_gatt_changed: Callable[[], Awaitable[None] | None] | None = None,
     ) -> None:
-        self.targets = targets
+        self.targets = list(targets)
         self.include_all_services = include_all_services
         self.reconnect_interval_s = reconnect_interval_s
         self.connect_timeout_s = connect_timeout_s
         self._on_gatt_changed = on_gatt_changed
+        self.telemetry = TelemetryTracker()
 
         self._devices: dict[str, UpstreamDeviceState] = {}
-        for idx, cfg in enumerate(targets):
-            dev_id = f"{cfg.role}-{idx}"
-            self._devices[dev_id] = UpstreamDeviceState(
-                device_id=dev_id,
-                config=cfg,
-                resolved_address=cfg.address,
-            )
+        self._device_tasks: dict[str, asyncio.Task[None]] = {}
+        for cfg in targets:
+            dev = self._make_device_state(cfg)
+            self._devices[dev.device_id] = dev
 
         # Merged GATT routing tables (ordered by target priority).
         self._services: dict[str, VirtualService] = {}
@@ -118,15 +130,28 @@ class BleHub:
         # Downstream notification subscribers: char_uuid -> set of callbacks.
         self._subscribers: dict[str, set[NotificationCallback]] = {}
         self._running = False
-        self._tasks: list[asyncio.Task[None]] = []
         self._gatt_lock = asyncio.Lock()
+
+    @staticmethod
+    def _make_device_id(cfg: TargetDeviceConfig) -> str:
+        addr_part = (cfg.address or cfg.name_contains or "any").upper()
+        return f"{cfg.role}:{addr_part}"
+
+    def _make_device_state(self, cfg: TargetDeviceConfig) -> UpstreamDeviceState:
+        return UpstreamDeviceState(
+            device_id=self._make_device_id(cfg),
+            config=cfg,
+            resolved_address=cfg.address,
+            resolved_name=cfg.display_name or "",
+            rssi=cfg.last_rssi,
+            rssi_updated_at=datetime.now(timezone.utc).isoformat() if cfg.last_rssi is not None else None,
+        )
 
     async def start(self, wait_for_required_s: float = 20.0) -> None:
         """Start background connection loops for all configured target devices."""
         self._running = True
         for dev in self._devices.values():
-            task = asyncio.create_task(self._device_loop(dev), name=f"ble-{dev.device_id}")
-            self._tasks.append(task)
+            self._spawn_device_task(dev)
 
         required_devs = [d for d in self._devices.values() if d.config.required]
         if required_devs and wait_for_required_s > 0:
@@ -136,14 +161,21 @@ class BleHub:
                     break
                 await asyncio.sleep(0.25)
 
+    def _spawn_device_task(self, dev: UpstreamDeviceState) -> None:
+        if dev.device_id in self._device_tasks and not self._device_tasks[dev.device_id].done():
+            return
+        task = asyncio.create_task(self._device_loop(dev), name=f"ble-{dev.device_id}")
+        self._device_tasks[dev.device_id] = task
+
     async def stop(self) -> None:
         """Disconnect all upstream BLE devices and stop reconnect tasks."""
         self._running = False
-        for task in self._tasks:
+        tasks = list(self._device_tasks.values())
+        for task in tasks:
             task.cancel()
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
-        self._tasks.clear()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._device_tasks.clear()
 
         for dev in self._devices.values():
             if dev.client and dev.client.is_connected:
@@ -153,7 +185,82 @@ class BleHub:
                     logger.debug("Ignoring disconnect error for %s", dev.device_id, exc_info=True)
             dev.client = None
             dev.status = "disconnected"
+            dev.connected_monotonic = None
             dev.active_ble_notifies.clear()
+
+    async def set_targets(self, new_targets: list[TargetDeviceConfig]) -> None:
+        """Hot-update upstream BLE target devices without stopping unchanged connections."""
+        self.targets = list(new_targets)
+        desired_ids = [self._make_device_id(cfg) for cfg in new_targets]
+        desired_set = set(desired_ids)
+
+        # Remove devices no longer in target list.
+        to_remove = [dev_id for dev_id in list(self._devices.keys()) if dev_id not in desired_set]
+        for dev_id in to_remove:
+            task = self._device_tasks.pop(dev_id, None)
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            dev = self._devices.pop(dev_id, None)
+            if dev is not None and dev.client is not None and dev.client.is_connected:
+                try:
+                    await dev.client.disconnect()
+                except Exception:
+                    pass
+
+        # Rebuild ordered device dict preserving active connections for unchanged targets.
+        reordered: dict[str, UpstreamDeviceState] = {}
+        added: list[UpstreamDeviceState] = []
+        for cfg in new_targets:
+            dev_id = self._make_device_id(cfg)
+            existing = self._devices.get(dev_id)
+            if existing is not None:
+                existing.config = cfg
+                if cfg.display_name and not existing.resolved_name:
+                    existing.resolved_name = cfg.display_name
+                if cfg.last_rssi is not None:
+                    existing.rssi = cfg.last_rssi
+                    existing.rssi_updated_at = datetime.now(timezone.utc).isoformat()
+                reordered[dev_id] = existing
+            else:
+                dev = self._make_device_state(cfg)
+                reordered[dev_id] = dev
+                added.append(dev)
+        self._devices = reordered
+
+        if self._running:
+            for dev in added:
+                self._spawn_device_task(dev)
+
+        await self._rebuild_gatt_table()
+
+    async def reconnect_role(self, role: str) -> bool:
+        """Force an immediate disconnect/reconnect cycle for matching role device(s)."""
+        matched = [d for d in self._devices.values() if d.config.role == role]
+        if not matched:
+            return False
+        for dev in matched:
+            if dev.reconnect_event is not None:
+                dev.reconnect_event.set()
+            if dev.client is not None and dev.client.is_connected:
+                try:
+                    await dev.client.disconnect()
+                except Exception:
+                    logger.debug("Ignoring forced disconnect error for %s", dev.device_id, exc_info=True)
+        return True
+
+    def update_rssi(self, address: str, rssi: int | None, name: str | None = None) -> None:
+        """Update cached RSSI (and optional name) for any configured device matching MAC."""
+        if rssi is None:
+            return
+        addr_l = address.lower()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for dev in self._devices.values():
+            if dev.resolved_address and dev.resolved_address.lower() == addr_l:
+                dev.rssi = rssi
+                dev.rssi_updated_at = now_iso
+                if name and not dev.resolved_name:
+                    dev.resolved_name = name
 
     def get_service_uuids(self) -> list[str]:
         return list(self._services.keys())
@@ -164,24 +271,65 @@ class BleHub:
     def get_characteristic(self, char_uuid: str) -> VirtualCharacteristic | None:
         return self._char_to_device.get(normalize_uuid(char_uuid))
 
-    def status_snapshot(self) -> dict[str, Any]:
-        """Return a JSON-serializable status snapshot (used for CLI logs & future web UI)."""
-        return {
-            "services": list(self._services.keys()),
-            "devices": [
+    def status_snapshot(self, *, now: float | None = None) -> dict[str, Any]:
+        """Return a JSON-serializable status snapshot for CLI diagnostics & Web UI."""
+        ts = time.monotonic() if now is None else now
+        subscribed_chars = sorted(cu for cu, subs in self._subscribers.items() if subs)
+        subscribed_service_set = {
+            self._char_to_device[cu].service_uuid
+            for cu in subscribed_chars
+            if cu in self._char_to_device
+        }
+
+        devices_out: list[dict[str, Any]] = []
+        for d in self._devices.values():
+            # Compute recent notification rate over the last 5 seconds.
+            cutoff = ts - 5.0
+            recent_count = sum(1 for t in d.recent_notify_times if t >= cutoff)
+            rate_hz = round(recent_count / 5.0, 1)
+            uptime_s = (
+                round(max(0.0, ts - d.connected_monotonic), 1)
+                if d.status == "connected" and d.connected_monotonic is not None
+                else None
+            )
+            last_data_age_s = (
+                round(max(0.0, ts - d.last_notification_monotonic), 2)
+                if d.last_notification_monotonic is not None
+                else None
+            )
+            devices_out.append(
                 {
                     "id": d.device_id,
                     "role": d.config.role,
                     "address": d.resolved_address,
-                    "name": d.resolved_name,
+                    "name": d.resolved_name or d.config.display_name,
                     "status": d.status,
+                    "rssi": d.rssi,
+                    "rssi_updated_at": d.rssi_updated_at,
                     "connected_at": d.connected_at,
+                    "uptime_s": uptime_s,
+                    "reconnect_count": d.reconnect_count,
                     "last_error": d.last_error,
-                    "services": list(d.services),
+                    "services": [
+                        {
+                            "uuid": su,
+                            "short_uuid": short_uuid(su),
+                            "label": describe_service(su),
+                            "subscribed": su in subscribed_service_set,
+                        }
+                        for su in d.services
+                    ],
                     "notifications_forwarded": d.notifications_forwarded,
+                    "notifications_per_sec": rate_hz,
+                    "last_data_age_s": last_data_age_s,
                 }
-                for d in self._devices.values()
-            ],
+            )
+
+        return {
+            "services": list(self._services.keys()),
+            "subscribed_characteristics": subscribed_chars,
+            "telemetry": self.telemetry.snapshot(now=ts),
+            "devices": devices_out,
         }
 
     async def read_characteristic(self, char_uuid: str) -> bytes:
@@ -208,6 +356,7 @@ class BleHub:
         # write-without-response (WinRT errors if response=True is forced).
         use_response = "write" in vchar.properties
         await dev.client.write_gatt_char(cu, data, response=use_response)
+        self.telemetry.ingest_write(cu)
 
     async def set_notification_subscription(
         self,
@@ -251,8 +400,13 @@ class BleHub:
 
         if want and not have:
             def _handler(_sender: Any, data: bytearray) -> None:
+                now = time.monotonic()
+                payload = bytes(data)
                 dev.notifications_forwarded += 1
-                self._dispatch_notification(char_uuid, bytes(data))
+                dev.last_notification_monotonic = now
+                dev.recent_notify_times.append(now)
+                self.telemetry.ingest_notification(char_uuid, payload, now=now)
+                self._dispatch_notification(char_uuid, payload)
 
             await dev.client.start_notify(char_uuid, _handler)
             dev.active_ble_notifies.add(char_uuid)
@@ -281,23 +435,32 @@ class BleHub:
         if not dev.config.name_contains:
             return None
         needle = dev.config.name_contains.lower()
-        found = await BleakScanner.discover(timeout=5.0)
-        for d in found:
-            if d.name and needle in d.name.lower():
-                dev.resolved_address = d.address
-                dev.resolved_name = d.name
-                return d.address
+        found = await BleakScanner.discover(timeout=5.0, return_adv=True)
+        for address, (ble_dev, adv) in found.items():
+            name = adv.local_name or ble_dev.name or ""
+            if name and needle in name.lower():
+                dev.resolved_address = address
+                dev.resolved_name = name
+                dev.rssi = adv.rssi
+                dev.rssi_updated_at = datetime.now(timezone.utc).isoformat()
+                return address
         return None
 
     async def _device_loop(self, dev: UpstreamDeviceState) -> None:
         while self._running:
             disconnected_event = asyncio.Event()
+            dev.reconnect_event = disconnected_event
             try:
                 addr = await self._resolve_address(dev)
                 if not addr:
                     dev.status = "disconnected"
                     dev.last_error = f"Device matching {dev.config.name_contains!r} not found"
-                    logger.info("[%s] %s; retrying in %.1fs", dev.device_id, dev.last_error, self.reconnect_interval_s)
+                    logger.info(
+                        "[%s] %s; retrying in %.1fs",
+                        dev.device_id,
+                        dev.last_error,
+                        self.reconnect_interval_s,
+                    )
                     await asyncio.sleep(self.reconnect_interval_s)
                     continue
 
@@ -319,7 +482,21 @@ class BleHub:
                 dev.status = "connected"
                 dev.last_error = None
                 dev.connected_at = datetime.now(timezone.utc).isoformat()
+                dev.connected_monotonic = time.monotonic()
+                if dev.has_connected_once:
+                    dev.reconnect_count += 1
+                dev.has_connected_once = True
                 dev.active_ble_notifies.clear()
+
+                # Populate device name from GAP 0x2A00 if not already known.
+                if not dev.resolved_name:
+                    try:
+                        raw_name = await client.read_gatt_char("00002a00-0000-1000-8000-00805f9b34fb")
+                        decoded_name = bytes(raw_name).decode("utf-8", errors="replace").strip("\x00").strip()
+                        if decoded_name:
+                            dev.resolved_name = decoded_name
+                    except Exception:
+                        pass
 
                 await self._rebuild_gatt_table()
                 logger.info(
@@ -338,9 +515,14 @@ class BleHub:
                             try:
                                 await self._sync_ble_notify(dev.device_id, cu)
                             except Exception as exc:
-                                logger.warning("[%s] Failed to re-enable notify on %s: %s", dev.device_id, cu, exc)
+                                logger.warning(
+                                    "[%s] Failed to re-enable notify on %s: %s",
+                                    dev.device_id,
+                                    cu,
+                                    exc,
+                                )
 
-                # Stay connected until disconnect or shutdown.
+                # Stay connected until disconnect or manual reconnect trigger.
                 await disconnected_event.wait()
             except asyncio.CancelledError:
                 raise
@@ -357,6 +539,7 @@ class BleHub:
                 dev.client = None
                 dev.active_ble_notifies.clear()
                 dev.status = "disconnected"
+                dev.connected_monotonic = None
                 dev.services = []
                 if self._running:
                     await self._rebuild_gatt_table()

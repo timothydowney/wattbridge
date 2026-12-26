@@ -288,11 +288,55 @@ def test_dircon_tcp_server_end_to_end() -> None:
                 await writer.drain()
                 resp = await _read_packet(reader)
                 assert resp.response_code == DirConResponseCode.SERVICE_NOT_FOUND
+
+                # 7. Verify live server diagnostics snapshot tracks connected client
+                snap = server.status_snapshot()
+                assert snap["client_count"] == 1
+                client_info = snap["clients"][0]
+                assert client_info["peer_ip"] == "127.0.0.1"
+                assert client_info["rx_packets"] == 6
+                assert client_info["tx_packets"] >= 7  # 6 responses + 1 push notify
+                assert client_info["subscribed_count"] == 1
+                assert client_info["last_write_char"] == zvs_rx
             finally:
                 writer.close()
                 await writer.wait_closed()
         finally:
             tcp_server.close()
             await tcp_server.wait_closed()
+
+    asyncio.run(_run())
+
+
+def test_ble_hub_dynamic_targets_and_rssi_snapshot() -> None:
+    from wattbridge.ble_hub import BleHub, TargetDeviceConfig
+
+    async def _run() -> None:
+        hub = BleHub(
+            [TargetDeviceConfig(role="trainer", address="C9:65:0D:ED:29:DE", display_name="Tacx Neo 2T", last_rssi=-80)]
+        )
+        snap = hub.status_snapshot()
+        assert len(snap["devices"]) == 1
+        assert snap["devices"][0]["rssi"] == -80
+        assert snap["devices"][0]["name"] == "Tacx Neo 2T"
+
+        # Hot-add HRM and preserve trainer
+        await hub.set_targets(
+            [
+                TargetDeviceConfig(role="trainer", address="C9:65:0D:ED:29:DE", display_name="Tacx Neo 2T"),
+                TargetDeviceConfig(role="hrm", address="38:F9:F5:3E:78:88", display_name="EPIX PRO -", last_rssi=-55),
+            ]
+        )
+        hub.update_rssi("C9:65:0D:ED:29:DE", -74)
+        snap2 = hub.status_snapshot()
+        assert [d["role"] for d in snap2["devices"]] == ["trainer", "hrm"]
+        assert snap2["devices"][0]["rssi"] == -74
+        assert snap2["devices"][1]["rssi"] == -55
+
+        # Hot-remove HRM
+        await hub.set_targets(
+            [TargetDeviceConfig(role="trainer", address="C9:65:0D:ED:29:DE", display_name="Tacx Neo 2T")]
+        )
+        assert [d["role"] for d in hub.status_snapshot()["devices"]] == ["trainer"]
 
     asyncio.run(_run())

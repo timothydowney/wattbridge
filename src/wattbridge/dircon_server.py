@@ -3,22 +3,28 @@
 Usage examples:
     wattbridge-dircon --trainer C9:65:0D:ED:29:DE
     wattbridge-dircon --trainer C9:65:0D:ED:29:DE --hrm 38:F9:F5:3E:78:88
-    wattbridge-dircon --trainer C9:65:0D:ED:29:DE --name "WattBridge 07103" --debug
+    wattbridge-dircon --config wattbridge.json --debug
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import logging
+from pathlib import Path
 import socket
 import sys
+import time
 from typing import Any
 
 from zeroconf import IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
 from wattbridge.ble_hub import BleHub, TargetDeviceConfig
+from wattbridge.config import BridgeConfig, load_config
 from wattbridge.dircon_protocol import (
     DIRCON_DEFAULT_PORT,
     DIRCON_MDNS_SERVICE_TYPE,
@@ -38,6 +44,7 @@ from wattbridge.dircon_protocol import (
     build_write_response,
     bytes_to_uuid,
 )
+from wattbridge.scanner import describe_characteristic
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +80,21 @@ def default_broadcast_name(
     return f"{prefix} {suffix}"
 
 
+@dataclass
+class DirConClientStats:
+    peer_ip: str
+    peer_port: int
+    connected_at: str
+    connected_monotonic: float
+    rx_packets: int = 0
+    tx_packets: int = 0
+    last_write_char: str | None = None
+    last_write_label: str | None = None
+    last_write_monotonic: float | None = None
+    subscribed_chars: set[str] = field(default_factory=set)
+    recent_tx_times: deque[float] = field(default_factory=lambda: deque(maxlen=256))
+
+
 class DirConServer:
     """Async TCP + mDNS Wahoo Direct Connect server backed by a BleHub."""
 
@@ -98,8 +120,9 @@ class DirConServer:
         self._server: asyncio.AbstractServer | None = None
         self._aiozc: AsyncZeroconf | None = None
         self._service_info: AsyncServiceInfo | None = None
-        self._clients: set[asyncio.StreamWriter] = set()
+        self._clients: dict[asyncio.StreamWriter, DirConClientStats] = {}
         self.extra_mdns_uuids: list[str] = []
+        self._last_mdns_txt: dict[str, str] = {}
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
@@ -123,7 +146,7 @@ class DirConServer:
             self._aiozc = None
             self._service_info = None
 
-        for writer in list(self._clients):
+        for writer in list(self._clients.keys()):
             writer.close()
             try:
                 await writer.wait_closed()
@@ -136,6 +159,62 @@ class DirConServer:
             await self._server.wait_closed()
             self._server = None
 
+    async def update_identity(
+        self,
+        *,
+        device_name: str,
+        mac_address: str,
+        serial_number: str,
+        advertise_ip: str | None = None,
+    ) -> None:
+        """Update mDNS broadcast identity at runtime and re-register."""
+        self.device_name = device_name
+        self.mac_address = mac_address
+        self.serial_number = serial_number
+        if advertise_ip:
+            self.advertise_ip = advertise_ip
+        await self.refresh_mdns()
+
+    def status_snapshot(self, *, now: float | None = None) -> dict[str, Any]:
+        """Return live DirCon server & connected Apple TV/Zwift client diagnostics."""
+        ts = time.monotonic() if now is None else now
+        cutoff = ts - 5.0
+        clients_out: list[dict[str, Any]] = []
+        for st in self._clients.values():
+            tx_rate = round(sum(1 for t in st.recent_tx_times if t >= cutoff) / 5.0, 1)
+            last_write_age = (
+                round(max(0.0, ts - st.last_write_monotonic), 2)
+                if st.last_write_monotonic is not None
+                else None
+            )
+            clients_out.append(
+                {
+                    "peer_ip": st.peer_ip,
+                    "peer_port": st.peer_port,
+                    "connected_at": st.connected_at,
+                    "uptime_s": round(max(0.0, ts - st.connected_monotonic), 1),
+                    "rx_packets": st.rx_packets,
+                    "tx_packets": st.tx_packets,
+                    "tx_packets_per_sec": tx_rate,
+                    "subscribed_count": len(st.subscribed_chars),
+                    "last_write_char": st.last_write_char,
+                    "last_write_label": st.last_write_label,
+                    "last_write_age_s": last_write_age,
+                }
+            )
+
+        return {
+            "running": self._server is not None,
+            "device_name": self.device_name,
+            "mac_address": self.mac_address,
+            "serial_number": self.serial_number,
+            "advertise_ip": self.advertise_ip,
+            "port": self.port,
+            "mdns_txt": dict(self._last_mdns_txt),
+            "client_count": len(clients_out),
+            "clients": clients_out,
+        }
+
     async def refresh_mdns(self) -> None:
         """Register or update the `_wahoo-fitness-tnp._tcp.local.` mDNS advertisement."""
         if self._aiozc is None:
@@ -146,7 +225,10 @@ class DirConServer:
             serial_number=self.serial_number,
             service_uuids=service_uuids,
         )
-        safe_host = self.device_name.lower().replace(" ", "-")
+        safe_host = "".join(
+            ch if (ch.isalnum() or ch == "-") else "-"
+            for ch in self.device_name.lower()
+        ).strip("-") or "wattbridge"
         info = AsyncServiceInfo(
             type_=DIRCON_MDNS_SERVICE_TYPE,
             name=f"{self.device_name}.{DIRCON_MDNS_SERVICE_TYPE}",
@@ -164,6 +246,7 @@ class DirConServer:
             except Exception:
                 logger.debug("Ignoring mDNS unregister error during refresh", exc_info=True)
         await self._aiozc.async_register_service(info, strict=False)
+        self._last_mdns_txt = dict(txt)
         logger.info(
             "mDNS registered: %s at %s:%d TXT=%s",
             info.name,
@@ -179,8 +262,17 @@ class DirConServer:
         writer: asyncio.StreamWriter,
     ) -> None:
         peer = writer.get_extra_info("peername")
-        logger.info("DirCon client connected: %s", peer)
-        self._clients.add(writer)
+        peer_ip = str(peer[0]) if isinstance(peer, tuple) and len(peer) >= 1 else "unknown"
+        peer_port = int(peer[1]) if isinstance(peer, tuple) and len(peer) >= 2 else 0
+        logger.info("DirCon client connected: %s:%d", peer_ip, peer_port)
+
+        stats = DirConClientStats(
+            peer_ip=peer_ip,
+            peer_port=peer_port,
+            connected_at=datetime.now(timezone.utc).isoformat(),
+            connected_monotonic=time.monotonic(),
+        )
+        self._clients[writer] = stats
         send_lock = asyncio.Lock()
 
         async def _send_packet(pkt: DirConPacket) -> None:
@@ -189,6 +281,9 @@ class DirConServer:
                     return
                 writer.write(pkt.encode())
                 await writer.drain()
+                now = time.monotonic()
+                stats.tx_packets += 1
+                stats.recent_tx_times.append(now)
 
         async def _on_ble_notify(char_uuid: str, value: bytes) -> None:
             pkt = build_unsolicited_notification(char_uuid, value)
@@ -196,7 +291,7 @@ class DirConServer:
             try:
                 await _send_packet(pkt)
             except Exception:
-                logger.debug("Failed sending notify to %s", peer, exc_info=True)
+                logger.debug("Failed sending notify to %s:%d", peer_ip, peer_port, exc_info=True)
 
         try:
             while True:
@@ -208,6 +303,7 @@ class DirConServer:
                 version, msg_id, seq, resp_code, length = DirConPacket.decode_header(header)
                 payload = await reader.readexactly(length) if length > 0 else b""
                 req = DirConPacket(version, msg_id, seq, resp_code, payload)
+                stats.rx_packets += 1
 
                 logger.debug(
                     "<- RX DirCon v=%d id=0x%02X seq=%d resp=0x%02X len=%d payload=%s",
@@ -219,7 +315,7 @@ class DirConServer:
                     req.payload.hex(),
                 )
 
-                response = await self._dispatch_request(req, _on_ble_notify)
+                response = await self._dispatch_request(req, _on_ble_notify, stats)
                 if response is not None:
                     logger.debug(
                         "-> TX DirCon id=0x%02X seq=%d resp=0x%02X len=%d",
@@ -232,21 +328,22 @@ class DirConServer:
         except ConnectionResetError:
             pass
         except Exception as exc:
-            logger.warning("DirCon client error (%s): %s", peer, exc)
+            logger.warning("DirCon client error (%s:%d): %s", peer_ip, peer_port, exc)
         finally:
             await self.hub.remove_subscriber(_on_ble_notify)
-            self._clients.discard(writer)
+            self._clients.pop(writer, None)
             writer.close()
             try:
                 await writer.wait_closed()
             except Exception:
                 pass
-            logger.info("DirCon client disconnected: %s", peer)
+            logger.info("DirCon client disconnected: %s:%d", peer_ip, peer_port)
 
     async def _dispatch_request(
         self,
         req: DirConPacket,
         notify_cb: Any,
+        stats: DirConClientStats,
     ) -> DirConPacket | None:
         if req.version != DIRCON_VERSION:
             return build_error_response(
@@ -308,6 +405,9 @@ class DirConServer:
                     return build_error_response(
                         req.message_id, req.sequence_number, DirConResponseCode.WRITE_FAILED
                     )
+                stats.last_write_char = char_uuid
+                stats.last_write_label = describe_characteristic(char_uuid)
+                stats.last_write_monotonic = time.monotonic()
                 return build_write_response(req.sequence_number, char_uuid, data)
 
             if req.message_id == DirConMessageId.ENABLE_NOTIFICATIONS:
@@ -327,6 +427,10 @@ class DirConServer:
                     return build_error_response(
                         req.message_id, req.sequence_number, DirConResponseCode.OPERATION_NOT_SUPPORTED
                     )
+                if enabled:
+                    stats.subscribed_chars.add(char_uuid)
+                else:
+                    stats.subscribed_chars.discard(char_uuid)
                 logger.info(
                     "%s notifications on %s",
                     "Enabled" if enabled else "Disabled",
@@ -344,14 +448,56 @@ class DirConServer:
             )
 
 
+def targets_from_config(cfg: BridgeConfig) -> list[TargetDeviceConfig]:
+    """Build ordered BleHub target list from a BridgeConfig."""
+    targets: list[TargetDeviceConfig] = []
+    if cfg.trainer:
+        targets.append(
+            TargetDeviceConfig(
+                role="trainer",
+                address=cfg.trainer.address,
+                display_name=cfg.trainer.name,
+                last_rssi=cfg.trainer.last_rssi,
+                required=True,
+            )
+        )
+    if cfg.hrm:
+        targets.append(
+            TargetDeviceConfig(
+                role="hrm",
+                address=cfg.hrm.address,
+                display_name=cfg.hrm.name,
+                last_rssi=cfg.hrm.last_rssi,
+                required=False,
+            )
+        )
+    for idx, extra in enumerate(cfg.extras):
+        targets.append(
+            TargetDeviceConfig(
+                role=f"extra{idx + 1}",
+                address=extra.address,
+                display_name=extra.name,
+                last_rssi=extra.last_rssi,
+                required=False,
+            )
+        )
+    return targets
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="wattbridge-dircon",
         description="BLE-to-DirCon (_wahoo-fitness-tnp._tcp) bridge for Zwift on Apple TV.",
     )
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional path to wattbridge.json config file.",
+    )
+    parser.add_argument(
         "--trainer",
-        required=True,
+        default=None,
         help="BLE MAC address of primary smart trainer (find via `wattbridge-scan scan`).",
     )
     parser.add_argument(
@@ -383,7 +529,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--port",
         type=int,
-        default=DIRCON_DEFAULT_PORT,
+        default=None,
         help=f"DirCon TCP port (default: {DIRCON_DEFAULT_PORT}).",
     )
     parser.add_argument(
@@ -406,13 +552,42 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 async def run_bridge(args: argparse.Namespace) -> None:
-    targets: list[TargetDeviceConfig] = [
-        TargetDeviceConfig(role="trainer", address=args.trainer, required=True),
-    ]
+    cfg = load_config(args.config) if args.config else BridgeConfig()
+
+    trainer_mac = args.trainer or (cfg.trainer.address if cfg.trainer else None)
+    if not trainer_mac:
+        print(
+            "Error: Either --trainer <MAC> or --config <wattbridge.json> with a trainer is required.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
+    if args.trainer:
+        from wattbridge.config import DeviceEntry
+
+        cfg.trainer = DeviceEntry(address=args.trainer)
     if args.hrm:
-        targets.append(TargetDeviceConfig(role="hrm", address=args.hrm, required=False))
-    for idx, extra_addr in enumerate(args.extra):
-        targets.append(TargetDeviceConfig(role=f"extra{idx + 1}", address=extra_addr, required=False))
+        from wattbridge.config import DeviceEntry
+
+        cfg.hrm = DeviceEntry(address=args.hrm)
+    if args.extra:
+        from wattbridge.config import DeviceEntry
+
+        cfg.extras = [DeviceEntry(address=a) for a in args.extra]
+    if args.name:
+        cfg.device_name = args.name
+    if args.serial:
+        cfg.serial_number = args.serial
+    if args.ip:
+        cfg.advertise_ip = args.ip
+    if args.port is not None:
+        cfg.dircon_port = args.port
+    if args.all_services:
+        cfg.include_all_services = True
+
+    targets = targets_from_config(cfg)
+    serial_number = cfg.effective_serial()
+    device_name = cfg.effective_broadcast_name()
 
     server_ref: list[DirConServer] = []
 
@@ -420,34 +595,28 @@ async def run_bridge(args: argparse.Namespace) -> None:
         if server_ref:
             await server_ref[0].refresh_mdns()
 
-    hex_only = "".join(ch for ch in args.trainer.upper() if ch in "0123456789ABCDEF")
-    serial_number = args.serial or (hex_only[-4:] if len(hex_only) >= 4 else "0001")
-    device_name = args.name or default_broadcast_name(
-        args.trainer, serial_number=args.serial
-    )
-
     hub = BleHub(
         targets,
-        include_all_services=args.all_services,
+        include_all_services=cfg.include_all_services,
         on_gatt_changed=_on_gatt_changed,
     )
     server = DirConServer(
         hub,
         device_name=device_name,
-        mac_address=args.trainer,
+        mac_address=cfg.effective_mac(),
         serial_number=serial_number,
-        advertise_ip=args.ip,
-        port=args.port,
+        advertise_ip=cfg.advertise_ip,
+        port=cfg.dircon_port,
     )
     server.extra_mdns_uuids = list(args.extra_mdns_uuid)
     server_ref.append(server)
 
     print("Starting WattBridge DirCon server...")
-    print(f"  Trainer MAC:   {args.trainer}")
-    if args.hrm:
-        print(f"  HRM MAC:       {args.hrm}")
-    for extra_addr in args.extra:
-        print(f"  Extra MAC:     {extra_addr}")
+    print(f"  Trainer MAC:   {cfg.effective_mac()}")
+    if cfg.hrm:
+        print(f"  HRM MAC:       {cfg.hrm.address}")
+    for extra in cfg.extras:
+        print(f"  Extra MAC:     {extra.address}")
     print(f"  Advertise IP:  {server.advertise_ip}:{server.port}")
     print(f"  mDNS Name:     {device_name}")
     print("Connecting to trainer via BLE...")
@@ -456,7 +625,11 @@ async def run_bridge(args: argparse.Namespace) -> None:
     await server.start()
 
     print("\nDirCon bridge is LIVE! Open Zwift on Apple TV to test pairing.")
-    print("  Tip: If Apple TV doesn't see it, ensure Windows Firewall allows TCP", args.port, "and UDP 5353 on Private networks.")
+    print(
+        "  Tip: If Apple TV doesn't see it, ensure Windows Firewall allows TCP",
+        server.port,
+        "and UDP 5353 on Private networks.",
+    )
     print("  Press Ctrl+C to stop.\n")
 
     try:
