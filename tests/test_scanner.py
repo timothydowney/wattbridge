@@ -16,11 +16,11 @@ def test_uuid_normalization_and_labels() -> None:
 
 
 def test_zwift_manufacturer_data_decoding() -> None:
-    decoded = decode_manufacturer_data({0x094A: bytes([0x09, 0xAB, 0xCD])})
+    decoded = decode_manufacturer_data({0x094A: bytes([0x0A, 0xE1, 0xC9])})
     assert len(decoded) == 1
     assert decoded[0]["company_name"] == "Zwift"
-    assert decoded[0]["zwift_device_type"] == "Zwift Click"
-    assert decoded[0]["zwift_short_id"] == "abcd"
+    assert decoded[0]["zwift_device_type"] == "Zwift Click v2 (Side A / 0x0A)"
+    assert decoded[0]["zwift_short_id"] == "e1c9"
 
 
 def test_interesting_device_detection() -> None:

@@ -1,0 +1,1181 @@
+{
+  "inspected_at": "2026-12-26T17:34:09.155125+00:00",
+  "devices": [
+    {
+      "address": "C0:4A:0E:F6:E1:C9",
+      "name": "Zwift Click",
+      "advertisement": {
+        "address": "C0:4A:0E:F6:E1:C9",
+        "name": "Zwift Click",
+        "rssi": -64,
+        "tx_power": null,
+        "service_uuids": [
+          "0000fc82-0000-1000-8000-00805f9b34fb"
+        ],
+        "service_labels": [
+          "Zwift Service / Virtual Shifting (0xFC82)"
+        ],
+        "manufacturer_data": [
+          {
+            "company_id": "0x094A",
+            "company_name": "Zwift",
+            "hex": "0ae1c9",
+            "zwift_device_type": "Unknown (0x0A)",
+            "zwift_short_id": "e1c9"
+          }
+        ],
+        "service_data": {
+          "0000fc82-0000-1000-8000-00805f9b34fb": "00"
+        },
+        "interesting": true
+      },
+      "inspected_at": "2026-12-26T17:33:50.860341+00:00",
+      "connected": true,
+      "error": null,
+      "services": [
+        {
+          "uuid": "00001800-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1800",
+          "label": "Generic Access (0x1800)",
+          "handle": 1,
+          "characteristics": [
+            {
+              "uuid": "00002a00-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A00",
+              "label": "0x2A00",
+              "handle": 2,
+              "properties": [
+                "read",
+                "write"
+              ],
+              "descriptors": [],
+              "value_hex": "5a7769667420436c69636b",
+              "value_text": "Zwift Click"
+            },
+            {
+              "uuid": "00002a01-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A01",
+              "label": "0x2A01",
+              "handle": 4,
+              "properties": [
+                "read",
+                "write"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002a04-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A04",
+              "label": "0x2A04",
+              "handle": 6,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002aa6-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2AA6",
+              "label": "0x2AA6",
+              "handle": 8,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002ac9-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2AC9",
+              "label": "0x2AC9",
+              "handle": 10,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            }
+          ]
+        },
+        {
+          "uuid": "00001801-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1801",
+          "label": "Generic Attribute (0x1801)",
+          "handle": 12,
+          "characteristics": [
+            {
+              "uuid": "00002a05-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A05",
+              "label": "0x2A05",
+              "handle": 13,
+              "properties": [
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 15
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "0000180a-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x180A",
+          "label": "Device Information (0x180A)",
+          "handle": 16,
+          "characteristics": [
+            {
+              "uuid": "00002a29-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A29",
+              "label": "Manufacturer Name String (0x2A29)",
+              "handle": 17,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "5a7769667420496e63",
+              "value_text": "Zwift Inc"
+            },
+            {
+              "uuid": "00002a25-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A25",
+              "label": "Serial Number String (0x2A25)",
+              "handle": 19,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "30412d433034413045463645314339",
+              "value_text": "0A-C04A0EF6E1C9"
+            },
+            {
+              "uuid": "00002a27-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A27",
+              "label": "Hardware Revision String (0x2A27)",
+              "handle": 21,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "422e30",
+              "value_text": "B.0"
+            },
+            {
+              "uuid": "00002a26-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A26",
+              "label": "Firmware Revision String (0x2A26)",
+              "handle": 23,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "312e312e30",
+              "value_text": "1.1.0"
+            }
+          ]
+        },
+        {
+          "uuid": "0000fc82-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0xFC82",
+          "label": "Zwift Service / Virtual Shifting (0xFC82)",
+          "handle": 25,
+          "characteristics": [
+            {
+              "uuid": "00000002-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000002-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Async / Measurement (Notify)",
+              "handle": 26,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 28
+                }
+              ]
+            },
+            {
+              "uuid": "00000003-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000003-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Sync RX / Control Point (Write)",
+              "handle": 29,
+              "properties": [
+                "write-without-response"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00000004-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000004-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Sync TX (Indicate)",
+              "handle": 31,
+              "properties": [
+                "read",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 33
+                }
+              ]
+            },
+            {
+              "uuid": "00000100-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000100-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "00000100-19ca-4651-86e5-fa29dcdd09d1",
+              "handle": 34,
+              "properties": [
+                "notify",
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 36
+                },
+                {
+                  "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2901",
+                  "handle": 37
+                }
+              ]
+            },
+            {
+              "uuid": "00000101-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000101-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "00000101-19ca-4651-86e5-fa29dcdd09d1",
+              "handle": 38,
+              "properties": [
+                "notify",
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 40
+                },
+                {
+                  "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2901",
+                  "handle": 41
+                }
+              ]
+            },
+            {
+              "uuid": "00000102-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000102-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "00000102-19ca-4651-86e5-fa29dcdd09d1",
+              "handle": 42,
+              "properties": [
+                "notify",
+                "write-without-response"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 44
+                },
+                {
+                  "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2901",
+                  "handle": 45
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "0000180f-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x180F",
+          "label": "Battery Service (0x180F)",
+          "handle": 46,
+          "characteristics": [
+            {
+              "uuid": "00002a19-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A19",
+              "label": "Battery Level (0x2A19)",
+              "handle": 47,
+              "properties": [
+                "read",
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 49
+                }
+              ],
+              "value_hex": "5a",
+              "value_decoded": "90%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "address": "F4:C4:59:2D:D5:F7",
+      "name": "Zwift Click",
+      "advertisement": {
+        "address": "F4:C4:59:2D:D5:F7",
+        "name": "Zwift Click",
+        "rssi": -65,
+        "tx_power": null,
+        "service_uuids": [
+          "0000fc82-0000-1000-8000-00805f9b34fb"
+        ],
+        "service_labels": [
+          "Zwift Service / Virtual Shifting (0xFC82)"
+        ],
+        "manufacturer_data": [
+          {
+            "company_id": "0x094A",
+            "company_name": "Zwift",
+            "hex": "0bd5f7",
+            "zwift_device_type": "Unknown (0x0B)",
+            "zwift_short_id": "d5f7"
+          }
+        ],
+        "service_data": {
+          "0000fc82-0000-1000-8000-00805f9b34fb": "02"
+        },
+        "interesting": true
+      },
+      "inspected_at": "2026-12-26T17:33:57.203117+00:00",
+      "connected": true,
+      "error": null,
+      "services": [
+        {
+          "uuid": "00001800-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1800",
+          "label": "Generic Access (0x1800)",
+          "handle": 1,
+          "characteristics": [
+            {
+              "uuid": "00002a00-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A00",
+              "label": "0x2A00",
+              "handle": 2,
+              "properties": [
+                "read",
+                "write"
+              ],
+              "descriptors": [],
+              "value_hex": "5a7769667420436c69636b",
+              "value_text": "Zwift Click"
+            },
+            {
+              "uuid": "00002a01-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A01",
+              "label": "0x2A01",
+              "handle": 4,
+              "properties": [
+                "read",
+                "write"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002a04-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A04",
+              "label": "0x2A04",
+              "handle": 6,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002aa6-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2AA6",
+              "label": "0x2AA6",
+              "handle": 8,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002ac9-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2AC9",
+              "label": "0x2AC9",
+              "handle": 10,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            }
+          ]
+        },
+        {
+          "uuid": "00001801-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1801",
+          "label": "Generic Attribute (0x1801)",
+          "handle": 12,
+          "characteristics": [
+            {
+              "uuid": "00002a05-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A05",
+              "label": "0x2A05",
+              "handle": 13,
+              "properties": [
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 15
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "0000180a-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x180A",
+          "label": "Device Information (0x180A)",
+          "handle": 16,
+          "characteristics": [
+            {
+              "uuid": "00002a29-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A29",
+              "label": "Manufacturer Name String (0x2A29)",
+              "handle": 17,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "5a7769667420496e63",
+              "value_text": "Zwift Inc"
+            },
+            {
+              "uuid": "00002a25-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A25",
+              "label": "Serial Number String (0x2A25)",
+              "handle": 19,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "30422d333443343539324444354637",
+              "value_text": "0B-34C4592DD5F7"
+            },
+            {
+              "uuid": "00002a27-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A27",
+              "label": "Hardware Revision String (0x2A27)",
+              "handle": 21,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "422e30",
+              "value_text": "B.0"
+            },
+            {
+              "uuid": "00002a26-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A26",
+              "label": "Firmware Revision String (0x2A26)",
+              "handle": 23,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "312e312e30",
+              "value_text": "1.1.0"
+            }
+          ]
+        },
+        {
+          "uuid": "0000fc82-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0xFC82",
+          "label": "Zwift Service / Virtual Shifting (0xFC82)",
+          "handle": 25,
+          "characteristics": [
+            {
+              "uuid": "00000002-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000002-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Async / Measurement (Notify)",
+              "handle": 26,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 28
+                }
+              ]
+            },
+            {
+              "uuid": "00000003-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000003-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Sync RX / Control Point (Write)",
+              "handle": 29,
+              "properties": [
+                "write-without-response"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00000004-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000004-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Sync TX (Indicate)",
+              "handle": 31,
+              "properties": [
+                "read",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 33
+                }
+              ]
+            },
+            {
+              "uuid": "00000100-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000100-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "00000100-19ca-4651-86e5-fa29dcdd09d1",
+              "handle": 34,
+              "properties": [
+                "notify",
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 36
+                },
+                {
+                  "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2901",
+                  "handle": 37
+                }
+              ]
+            },
+            {
+              "uuid": "00000101-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000101-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "00000101-19ca-4651-86e5-fa29dcdd09d1",
+              "handle": 38,
+              "properties": [
+                "notify",
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 40
+                },
+                {
+                  "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2901",
+                  "handle": 41
+                }
+              ]
+            },
+            {
+              "uuid": "00000102-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000102-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "00000102-19ca-4651-86e5-fa29dcdd09d1",
+              "handle": 42,
+              "properties": [
+                "notify",
+                "write-without-response"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 44
+                },
+                {
+                  "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2901",
+                  "handle": 45
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "0000180f-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x180F",
+          "label": "Battery Service (0x180F)",
+          "handle": 46,
+          "characteristics": [
+            {
+              "uuid": "00002a19-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A19",
+              "label": "Battery Level (0x2A19)",
+              "handle": 47,
+              "properties": [
+                "read",
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 49
+                }
+              ],
+              "value_hex": "5a",
+              "value_decoded": "90%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "address": "C9:65:0D:ED:29:DE",
+      "name": "Tacx Neo 2T 07103",
+      "advertisement": {
+        "address": "C9:65:0D:ED:29:DE",
+        "name": "Tacx Neo 2T 07103",
+        "rssi": -84,
+        "tx_power": null,
+        "service_uuids": [
+          "00001818-0000-1000-8000-00805f9b34fb",
+          "0000fc82-0000-1000-8000-00805f9b34fb",
+          "0000180a-0000-1000-8000-00805f9b34fb",
+          "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e"
+        ],
+        "service_labels": [
+          "Cycling Power Service (0x1818)",
+          "Zwift Service / Virtual Shifting (0xFC82)",
+          "Device Information (0x180A)",
+          "Tacx FE-C over BLE"
+        ],
+        "manufacturer_data": [],
+        "service_data": {
+          "0000fc82-0000-1000-8000-00805f9b34fb": "01"
+        },
+        "interesting": true
+      },
+      "inspected_at": "2026-12-26T17:34:01.401885+00:00",
+      "connected": true,
+      "error": null,
+      "services": [
+        {
+          "uuid": "00001800-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1800",
+          "label": "Generic Access (0x1800)",
+          "handle": 1,
+          "characteristics": [
+            {
+              "uuid": "00002a00-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A00",
+              "label": "0x2A00",
+              "handle": 2,
+              "properties": [
+                "read",
+                "write"
+              ],
+              "descriptors": [],
+              "value_hex": "54616378204e656f203254203037313033",
+              "value_text": "Tacx Neo 2T 07103"
+            },
+            {
+              "uuid": "00002a01-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A01",
+              "label": "0x2A01",
+              "handle": 4,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002a04-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A04",
+              "label": "0x2A04",
+              "handle": 6,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002aa6-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2AA6",
+              "label": "0x2AA6",
+              "handle": 8,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            }
+          ]
+        },
+        {
+          "uuid": "00001801-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1801",
+          "label": "Generic Attribute (0x1801)",
+          "handle": 10,
+          "characteristics": [
+            {
+              "uuid": "00002a05-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A05",
+              "label": "0x2A05",
+              "handle": 11,
+              "properties": [
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 13
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "00001816-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1816",
+          "label": "Cycling Speed & Cadence (0x1816)",
+          "handle": 14,
+          "characteristics": [
+            {
+              "uuid": "00002a5b-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A5B",
+              "label": "CSC Measurement (0x2A5B)",
+              "handle": 15,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 17
+                }
+              ]
+            },
+            {
+              "uuid": "00002a5c-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A5C",
+              "label": "CSC Feature (0x2A5C)",
+              "handle": 18,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "0700"
+            },
+            {
+              "uuid": "00002a5d-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A5D",
+              "label": "Sensor Location (0x2A5D)",
+              "handle": 20,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "0c"
+            },
+            {
+              "uuid": "00002a55-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A55",
+              "label": "0x2A55",
+              "handle": 22,
+              "properties": [
+                "write",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 24
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "00001818-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1818",
+          "label": "Cycling Power Service (0x1818)",
+          "handle": 25,
+          "characteristics": [
+            {
+              "uuid": "00002a63-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A63",
+              "label": "Cycling Power Measurement (0x2A63)",
+              "handle": 26,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 28
+                }
+              ]
+            },
+            {
+              "uuid": "00002a65-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A65",
+              "label": "Cycling Power Feature (0x2A65)",
+              "handle": 29,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "2c000100"
+            },
+            {
+              "uuid": "00002a5d-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A5D",
+              "label": "Sensor Location (0x2A5D)",
+              "handle": 31,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "0c"
+            },
+            {
+              "uuid": "00002a64-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A64",
+              "label": "0x2A64",
+              "handle": 33,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 35
+                }
+              ]
+            },
+            {
+              "uuid": "00002a66-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A66",
+              "label": "Cycling Power Control Point (0x2A66)",
+              "handle": 36,
+              "properties": [
+                "write",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 38
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",
+          "short_uuid": "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",
+          "label": "Tacx FE-C over BLE",
+          "handle": 39,
+          "characteristics": [
+            {
+              "uuid": "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e",
+              "short_uuid": "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e",
+              "label": "Tacx FE-C RX / Notify",
+              "handle": 40,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 42
+                }
+              ]
+            },
+            {
+              "uuid": "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e",
+              "short_uuid": "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e",
+              "label": "Tacx FE-C TX / Write",
+              "handle": 43,
+              "properties": [
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": []
+            }
+          ]
+        },
+        {
+          "uuid": "0000fe59-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0xFE59",
+          "label": "0xFE59",
+          "handle": 45,
+          "characteristics": [
+            {
+              "uuid": "8ec90003-f315-4f60-9fb8-838830daea50",
+              "short_uuid": "8ec90003-f315-4f60-9fb8-838830daea50",
+              "label": "8ec90003-f315-4f60-9fb8-838830daea50",
+              "handle": 46,
+              "properties": [
+                "write",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "0000180a-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x180A",
+          "label": "Device Information (0x180A)",
+          "handle": 49,
+          "characteristics": [
+            {
+              "uuid": "00002a29-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A29",
+              "label": "Manufacturer Name String (0x2A29)",
+              "handle": 50,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "54616378",
+              "value_text": "Tacx"
+            },
+            {
+              "uuid": "00002a24-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A24",
+              "label": "Model Number String (0x2A24)",
+              "handle": 52,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "5432383735",
+              "value_text": "T2875"
+            },
+            {
+              "uuid": "00002a25-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A25",
+              "label": "Serial Number String (0x2A25)",
+              "handle": 54,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "3037313033",
+              "value_text": "07103"
+            },
+            {
+              "uuid": "00002a27-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A27",
+              "label": "Hardware Revision String (0x2A27)",
+              "handle": 56,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "31",
+              "value_text": "1"
+            },
+            {
+              "uuid": "00002a26-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A26",
+              "label": "Firmware Revision String (0x2A26)",
+              "handle": 58,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "322e372e30",
+              "value_text": "2.7.0"
+            }
+          ]
+        },
+        {
+          "uuid": "cf285001-00db-15a1-0e3f-ffa5794c3719",
+          "short_uuid": "cf285001-00db-15a1-0e3f-ffa5794c3719",
+          "label": "cf285001-00db-15a1-0e3f-ffa5794c3719",
+          "handle": 60,
+          "characteristics": [
+            {
+              "uuid": "cf285002-00db-15a1-0e3f-ffa5794c3719",
+              "short_uuid": "cf285002-00db-15a1-0e3f-ffa5794c3719",
+              "label": "cf285002-00db-15a1-0e3f-ffa5794c3719",
+              "handle": 61,
+              "properties": [
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "cf285003-00db-15a1-0e3f-ffa5794c3719",
+              "short_uuid": "cf285003-00db-15a1-0e3f-ffa5794c3719",
+              "label": "cf285003-00db-15a1-0e3f-ffa5794c3719",
+              "handle": 63,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 65
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "fe03a000-17d0-470a-8798-4ad3e1c1f35b",
+          "short_uuid": "fe03a000-17d0-470a-8798-4ad3e1c1f35b",
+          "label": "fe03a000-17d0-470a-8798-4ad3e1c1f35b",
+          "handle": 66,
+          "characteristics": [
+            {
+              "uuid": "fe03a001-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe03a001-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe03a001-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 67,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "fe03a00f-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe03a00f-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe03a00f-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 69,
+              "properties": [
+                "write",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 71
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "0000fc82-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0xFC82",
+          "label": "Zwift Service / Virtual Shifting (0xFC82)",
+          "handle": 72,
+          "characteristics": [
+            {
+              "uuid": "00000002-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000002-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Async / Measurement (Notify)",
+              "handle": 73,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 75
+                }
+              ]
+            },
+            {
+              "uuid": "00000003-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000003-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Sync RX / Control Point (Write)",
+              "handle": 76,
+              "properties": [
+                "write-without-response"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00000004-19ca-4651-86e5-fa29dcdd09d1",
+              "short_uuid": "00000004-19ca-4651-86e5-fa29dcdd09d1",
+              "label": "Zwift Sync TX (Indicate)",
+              "handle": 78,
+              "properties": [
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 80
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "fa1c030e-52d1-2062-0777-bc61f0b8e27b",
+          "short_uuid": "fa1c030e-52d1-2062-0777-bc61f0b8e27b",
+          "label": "fa1c030e-52d1-2062-0777-bc61f0b8e27b",
+          "handle": 81,
+          "characteristics": [
+            {
+              "uuid": "fa1c0302-52d1-2062-0777-bc61f0b8e27b",
+              "short_uuid": "fa1c0302-52d1-2062-0777-bc61f0b8e27b",
+              "label": "fa1c0302-52d1-2062-0777-bc61f0b8e27b",
+              "handle": 82,
+              "properties": [
+                "write",
+                "write-without-response"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "fa1c0301-52d1-2062-0777-bc61f0b8e27b",
+              "short_uuid": "fa1c0301-52d1-2062-0777-bc61f0b8e27b",
+              "label": "fa1c0301-52d1-2062-0777-bc61f0b8e27b",
+              "handle": 84,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 86
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

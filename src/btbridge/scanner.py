@@ -31,6 +31,8 @@ KNOWN_SERVICES: dict[str, str] = {
     "00001818-0000-1000-8000-00805f9b34fb": "Cycling Power Service (0x1818)",
     "00001826-0000-1000-8000-00805f9b34fb": "Fitness Machine Service / FTMS (0x1826)",
     "0000fc82-0000-1000-8000-00805f9b34fb": "Zwift Service / Virtual Shifting (0xFC82)",
+    "0000fe1f-0000-1000-8000-00805f9b34fb": "Garmin Proprietary Service (0xFE1F)",
+    "0000fe59-0000-1000-8000-00805f9b34fb": "Nordic Secure DFU (0xFE59)",
     "00000001-19ca-4651-86e5-fa29dcdd09d1": "Zwift Proprietary RC1 / Virtual Shifting",
     "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e": "Tacx FE-C over BLE",
     "347b0001-7635-408b-8918-8ff3949ce592": "Elite Sterzo Steering Service",
@@ -127,7 +129,9 @@ ZWIFT_DEVICE_TYPES: dict[int, str] = {
     0x03: "Zwift Play (Left)",
     0x07: "Zwift Ride (Left / Primary)",
     0x08: "Zwift Ride (Right)",
-    0x09: "Zwift Click",
+    0x09: "Zwift Click (v1)",
+    0x0A: "Zwift Click v2 (Side A / 0x0A)",
+    0x0B: "Zwift Click v2 (Side B / 0x0B)",
 }
 
 CYCLING_SERVICE_UUIDS: set[str] = {

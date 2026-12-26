@@ -1,0 +1,607 @@
+{
+  "scanned_at": "2026-12-26T17:32:08.382752+00:00",
+  "timeout_s": 10.0,
+  "devices": [
+    {
+      "address": "C0:4A:0E:F6:E1:C9",
+      "name": "Zwift Click",
+      "rssi": -43,
+      "tx_power": null,
+      "service_uuids": [
+        "0000fc82-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "Zwift Service / Virtual Shifting (0xFC82)"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0x094A",
+          "company_name": "Zwift",
+          "hex": "0ae1c9",
+          "zwift_device_type": "Unknown (0x0A)",
+          "zwift_short_id": "e1c9"
+        }
+      ],
+      "service_data": {
+        "0000fc82-0000-1000-8000-00805f9b34fb": "00"
+      },
+      "interesting": true
+    },
+    {
+      "address": "F4:C4:59:2D:D5:F7",
+      "name": "Zwift Click",
+      "rssi": -59,
+      "tx_power": null,
+      "service_uuids": [
+        "0000fc82-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "Zwift Service / Virtual Shifting (0xFC82)"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0x094A",
+          "company_name": "Zwift",
+          "hex": "0bd5f7",
+          "zwift_device_type": "Unknown (0x0B)",
+          "zwift_short_id": "d5f7"
+        }
+      ],
+      "service_data": {
+        "0000fc82-0000-1000-8000-00805f9b34fb": "02"
+      },
+      "interesting": true
+    },
+    {
+      "address": "C9:65:0D:ED:29:DE",
+      "name": "Tacx Neo 2T 07103",
+      "rssi": -82,
+      "tx_power": null,
+      "service_uuids": [
+        "00001818-0000-1000-8000-00805f9b34fb",
+        "0000fc82-0000-1000-8000-00805f9b34fb",
+        "0000180a-0000-1000-8000-00805f9b34fb",
+        "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e"
+      ],
+      "service_labels": [
+        "Cycling Power Service (0x1818)",
+        "Zwift Service / Virtual Shifting (0xFC82)",
+        "Device Information (0x180A)",
+        "Tacx FE-C over BLE"
+      ],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000fc82-0000-1000-8000-00805f9b34fb": "01"
+      },
+      "interesting": true
+    },
+    {
+      "address": "D3:86:84:F3:9D:A1",
+      "name": "KICKR CORE 54AD",
+      "rssi": -85,
+      "tx_power": null,
+      "service_uuids": [
+        "00001818-0000-1000-8000-00805f9b34fb",
+        "00001826-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "Cycling Power Service (0x1818)",
+        "Fitness Machine Service / FTMS (0x1826)"
+      ],
+      "manufacturer_data": [],
+      "service_data": {},
+      "interesting": true
+    },
+    {
+      "address": "E1:D2:A2:F1:67:D0",
+      "name": "KICKR CORE 70A9",
+      "rssi": -87,
+      "tx_power": null,
+      "service_uuids": [
+        "00001818-0000-1000-8000-00805f9b34fb",
+        "00001826-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "Cycling Power Service (0x1818)",
+        "Fitness Machine Service / FTMS (0x1826)"
+      ],
+      "manufacturer_data": [],
+      "service_data": {
+        "00001826-0000-1000-8000-00805f9b34fb": "012000",
+        "0000fc82-0000-1000-8000-00805f9b34fb": "010804"
+      },
+      "interesting": true
+    },
+    {
+      "address": "DC:9D:7B:E2:CC:5D",
+      "name": "Alpine 44255",
+      "rssi": -89,
+      "tx_power": null,
+      "service_uuids": [
+        "0000fe1f-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFE1F"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0x0087",
+          "company_name": "Garmin",
+          "hex": "11d101dfac7cd1"
+        }
+      ],
+      "service_data": {
+        "0000fe1f-0000-1000-8000-00805f9b34fb": "000100"
+      },
+      "interesting": true
+    },
+    {
+      "address": "0F:98:48:F7:52:AE",
+      "name": "",
+      "rssi": -44,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000fef3-0000-1000-8000-00805f9b34fb": "4a17234a51395611323da3d540134d97d70bc00a1749aad9739b6b"
+      },
+      "interesting": false
+    },
+    {
+      "address": "79:9A:06:58:10:34",
+      "name": "",
+      "rssi": -53,
+      "tx_power": 12,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "1006051dbb94f058"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "5D:7A:4A:1F:FE:2E",
+      "name": "",
+      "rssi": -56,
+      "tx_power": 12,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "1006051dbb94f058"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "D6:73:13:D9:88:9D",
+      "name": "",
+      "rssi": -56,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "12020001"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "7C:E9:13:3D:76:9C",
+      "name": "ASHDJW61F36700044",
+      "rssi": -60,
+      "tx_power": null,
+      "service_uuids": [
+        "0000ff09-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFF09"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0xFFFF",
+          "company_name": "Unknown",
+          "hex": "027ce9133d769c02b405444a573604"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "7C:02:95:C5:BD:22",
+      "name": "",
+      "rssi": -62,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "1608007ad3133161c72c"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "8C:4F:00:6A:26:4A",
+      "name": "111811_8C4F006A2648",
+      "rssi": -70,
+      "tx_power": null,
+      "service_uuids": [
+        "4772911e-d07c-4617-8241-f4d10948d6ae"
+      ],
+      "service_labels": [
+        "4772911e-d07c-4617-8241-f4d10948d6ae"
+      ],
+      "manufacturer_data": [],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "94:54:C5:67:30:2A",
+      "name": "110059_3028",
+      "rssi": -72,
+      "tx_power": null,
+      "service_uuids": [
+        "4772911e-d07c-4617-8241-f4d10948d6ae"
+      ],
+      "service_labels": [
+        "4772911e-d07c-4617-8241-f4d10948d6ae"
+      ],
+      "manufacturer_data": [],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "54:BD:79:4A:42:2E",
+      "name": "[TV] Samsung 8 Series (65)",
+      "rssi": -74,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x0075",
+          "company_name": "Samsung",
+          "hex": "420401406054bd794a422e56bd794a422d01c40000000000"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "09:88:84:DF:06:11",
+      "name": "",
+      "rssi": -76,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000fcf1-0000-1000-8000-00805f9b34fb": "049ebb2a746acca5a7695f3cbc3a28c574f1bb7f54"
+      },
+      "interesting": false
+    },
+    {
+      "address": "DC:42:8D:CB:0C:47",
+      "name": "NEMXC",
+      "rssi": -76,
+      "tx_power": null,
+      "service_uuids": [
+        "0000feaf-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFEAF"
+      ],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000feaf-0000-1000-8000-00805f9b34fb": "1001000200e11900909f0f520066166401"
+      },
+      "interesting": false
+    },
+    {
+      "address": "6E:7A:BD:02:EB:B1",
+      "name": "",
+      "rssi": -77,
+      "tx_power": 8,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "0100000000000000000000000080000000"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "5C:3C:DC:09:73:FE",
+      "name": "",
+      "rssi": -78,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "09081381c0a832891b58160800426bdedec36cc5"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "CC:D2:81:66:B8:56",
+      "name": "",
+      "rssi": -78,
+      "tx_power": 12,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "0f08c00a80d44900400d10020100"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "00:7F:A2:1B:19:F9",
+      "name": "",
+      "rssi": -79,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000fcf1-0000-1000-8000-00805f9b34fb": "043ccea947ffae15eecc67986bbe92afc8ed85225d0e13"
+      },
+      "interesting": false
+    },
+    {
+      "address": "12:25:E2:A0:E1:59",
+      "name": "",
+      "rssi": -80,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000fcf1-0000-1000-8000-00805f9b34fb": "04ef59574e9c7829382bd88a5eff9a9f25615d"
+      },
+      "interesting": false
+    },
+    {
+      "address": "CB:FF:B1:D7:A4:22",
+      "name": "N02M8",
+      "rssi": -80,
+      "tx_power": null,
+      "service_uuids": [
+        "0000feaf-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFEAF"
+      ],
+      "manufacturer_data": [],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "3D:3F:31:82:34:0F",
+      "name": "",
+      "rssi": -81,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x0006",
+          "company_name": "Microsoft",
+          "hex": "01092022fdd23dccb3cf76ee2c2e9e501397802ee5b48214de3851"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "2C:71:24:65:A0:C8",
+      "name": "",
+      "rssi": -81,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x0006",
+          "company_name": "Microsoft",
+          "hex": "010920223103fceed8e08fd7bd8ab230ba0656e8cfbfdeeab2813b"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "22:74:47:1B:69:0F",
+      "name": "KS03-565C66",
+      "rssi": -81,
+      "tx_power": 7,
+      "service_uuids": [
+        "0000fff0-0000-1000-8000-00805f9b34fb",
+        "00001812-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFFF0",
+        "0x1812"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0x0FF0",
+          "company_name": "Unknown",
+          "hex": "691b47742200"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "64:12:8C:9F:D8:B9",
+      "name": "",
+      "rssi": -84,
+      "tx_power": 0,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "1005731ce82394"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "56:5B:62:F9:5D:D6",
+      "name": "NJ0VM",
+      "rssi": -85,
+      "tx_power": null,
+      "service_uuids": [
+        "0000feaf-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFEAF"
+      ],
+      "manufacturer_data": [],
+      "service_data": {
+        "0000feaf-0000-1000-8000-00805f9b34fb": "1001000200e110001d7a2bc55d8cb74201"
+      },
+      "interesting": false
+    },
+    {
+      "address": "04:D0:52:B1:62:95",
+      "name": "",
+      "rssi": -87,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0x0006",
+          "company_name": "Microsoft",
+          "hex": "0109202275f12e723c9763ae0b0ee948520a03f055b3970421da28"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "5C:F8:38:41:08:6F",
+      "name": "Qi XE PRO",
+      "rssi": -87,
+      "tx_power": null,
+      "service_uuids": [],
+      "service_labels": [],
+      "manufacturer_data": [
+        {
+          "company_id": "0xFFFF",
+          "company_name": "Unknown",
+          "hex": "5cf83841086f"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "E4:52:1E:62:7C:2E",
+      "name": "Sb7e31f02e490b5c5C",
+      "rssi": -87,
+      "tx_power": null,
+      "service_uuids": [
+        "00001122-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0x1122"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "021574278bdab64445208f0c720eaf0599350000941ec5"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "78:A5:A6:F2:B0:C2",
+      "name": "NBS9B",
+      "rssi": -89,
+      "tx_power": null,
+      "service_uuids": [
+        "0000feaf-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0xFEAF"
+      ],
+      "manufacturer_data": [],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "98:04:ED:CC:E0:0D",
+      "name": "Se1a94dcc71ba9b23C",
+      "rssi": -89,
+      "tx_power": null,
+      "service_uuids": [
+        "00001122-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_labels": [
+        "0x1122"
+      ],
+      "manufacturer_data": [
+        {
+          "company_id": "0x004C",
+          "company_name": "Apple",
+          "hex": "021574278bdab64445208f0c720eaf05993501003c6cc5"
+        }
+      ],
+      "service_data": {},
+      "interesting": false
+    },
+    {
+      "address": "04:0D:84:28:12:7C",
+      "name": "FT022296",
+      "rssi": -92,
+      "tx_power": null,
+      "service_uuids": [
+        "331a36f5-2459-45ea-9d95-6142f0c4b307"
+      ],
+      "service_labels": [
+        "331a36f5-2459-45ea-9d95-6142f0c4b307"
+      ],
+      "manufacturer_data": [],
+      "service_data": {},
+      "interesting": false
+    }
+  ]
+}

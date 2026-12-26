@@ -101,16 +101,40 @@ Depending on how Zwift Click v2 pairs, this setup requires **4 to 5 BLE links**:
 
 ---
 
-## 5. Open Questions to Resolve in Step 1 (Hardware BLE Scan)
+## 5. Hardware BLE Scan Findings (2026-12-26)
 
-Before implementing the DirCon server, we will run `btbridge.scanner` near the awake devices to record real GATT dumps into `docs/device-scans/` and answer:
+Saved raw dumps:
+* `docs/device-scans/scan_20261226_123208.json`
+* `docs/device-scans/gatt_inspect_20261226_123409.json`
 
-1. **Tacx Neo 2T:** What exact GATT services and characteristics does it expose on current firmware? Specifically:
-   * Does it advertise `0xFC82`, `00000001-19ca-4651-86e5-fa29dcdd09d1`, or both for Zwift Virtual Shifting?
-   * Are `6E40FEC1-...` (Tacx FE-C) and `0x1826` (FTMS) both present?
-2. **Zwift Click v2:** Does it advertise as **1** unified BLE device or **2** independent Left/Right BLE devices? What Manufacturer Data (`0x094A`) and Service UUIDs does it advertise?
-3. **Garmin Epix Pro Gen 2:** Confirm standard HRS (`0x180D` / `0x2A37`) advertisement name and behavior in HR Broadcast mode.
-4. **Tacx Alpine:** When put into pairing mode (hold Auto button until blue LEDs flash), what exact Service & Characteristic UUIDs does it expose for steering? (Determines whether it can also be proxied over DirCon!)
+### Confirmed Hardware Inventory & GATT Tables
+
+1. **Tacx Neo 2T (`Tacx Neo 2T 07103`, `C9:65:0D:ED:29:DE`)**
+   * **Device Info (`0x180A`):** Manufacturer `Tacx`, Model `T2875`, Serial `07103`, HW `1`, FW `2.7.0`.
+   * **Important Surprise:** Does **NOT** expose FTMS (`0x1826`)! Instead exposes:
+     * **CSCS (`0x1816`)**: `0x2A5B` (notify), `0x2A5C` (`0x0700`), `0x2A5D` (`0x0c`), `0x2A55` (write/indicate).
+     * **CPS (`0x1818`)**: `0x2A63` (notify), `0x2A65` (`0x2c000100`), `0x2A5D` (`0x0c`), `0x2A64` (notify), `0x2A66` (write/indicate).
+     * **Tacx FE-C over BLE (`6e40fec1-b5a3-f393-e0a9-e50e24dcca9e`)**: `6e40fec2` (notify), `6e40fec3` (write / write-without-response) — carries controllable resistance, grade, Road Feel, and Alpine incline sync.
+     * **Zwift Virtual Shifting (`0xFC82`)**: `00000002-19ca-4651-86e5-fa29dcdd09d1` (notify), `00000003-...` (write-without-response), `00000004-...` (indicate). Advertises `service_data[0xFC82] = 0x01`.
+     * Proprietary / utility services: `0xFE59` (Nordic DFU), `cf285001-...`, `fe03a000-...`, `fa1c030e-...`.
+   * **Note:** Two Wahoo `KICKR CORE` trainers (`70A9`, `54AD`) are also in radio range—our bridge must explicitly bind by target MAC address (`C9:65:0D:ED:29:DE`).
+
+2. **Zwift Click v2 — Confirmed TWO Independent BLE Peripherals!**
+   * **Pod A (`C0:4A:0E:F6:E1:C9`):** Name `Zwift Click`, Serial `0A-C04A0EF6E1C9`, HW `B.0`, FW `1.1.0`, Battery `90%`, Mfg `0x094A: 0ae1c9` (type `0x0A`), `service_data[0xFC82] = 0x00`.
+   * **Pod B (`F4:C4:59:2D:D5:F7`):** Name `Zwift Click`, Serial `0B-34C4592DD5F7`, HW `B.0`, FW `1.1.0`, Battery `90%`, Mfg `0x094A: 0bd5f7` (type `0x0B`), `service_data[0xFC82] = 0x02`.
+   * Both expose `0xFC82` (`00000002`, `00000003`, `00000004`, plus `00000100`, `00000101`, `00000102`), `0x180A`, and `0x180F`.
+   * **Architecture Impact:** Because Click v2 occupies **both** of Apple TV's 2 BLE slots all by itself, **Option B (DirCon)** is decisively superior to Option A—it moves Neo 2T + Epix Pro off Apple TV BLE completely (0 slots) so both Click v2 pods pair natively to Apple TV with zero controller emulation required.
+
+3. **Garmin Epix Pro Gen 2 (`EPIX PRO -`, `38:F9:F5:3E:78:88`)**
+   * Confirmed advertising standard `Heart Rate Service (0x180D)` in scan #1 (when HR Broadcast is enabled). Full GATT dump pending next time HR broadcast is active.
+
+4. **Tacx Alpine (`Alpine 44255`, `DC:9D:7B:E2:CC:5D`)**
+   * Seen at `-89 dBm` advertising Garmin service `0xFE1F` and Mfg Data `Garmin (0x0087): 11d101dfac7cd1`.
+   * Still TODO: Inspect Alpine's GATT table when put into Zwift pairing mode (hold Auto button until blue LEDs flash) to determine its steering service UUID and test whether Zwift accepts it over DirCon.
+
+### Remaining Open Questions for Option B Prototype
+1. Does Zwift on Apple TV accept **Tacx FE-C (`6e40fec1-...`) + `0x1818` + `0x1816` + `0xFC82` + `0x180D`** directly over DirCon (`_wahoo-fitness-tnp._tcp`), OR does Zwift's DirCon client require **`0x1826` (FTMS)** in `ble-service-uuids` to appear under *Controllable*? (Easy to test live in our minimal DirCon server!)
+2. What exact GATT service does **Alpine 44255** expose in Zwift pairing mode, and will Zwift accept steering over DirCon?
 
 ---
 
