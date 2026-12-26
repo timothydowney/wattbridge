@@ -1,0 +1,698 @@
+"""Mobile-friendly Web UI, REST + WebSocket API, and unified `wattbridge` runner.
+
+Starts:
+  1. BleHub (multi-device BLE central)
+  2. DirConServer (_wahoo-fitness-tnp._tcp on TCP 36866)
+  3. aiohttp Web UI + API (default TCP 8080)
+  4. mDNS _http._tcp.local. advertisement (http://wattbridge.local:8080)
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import socket
+import sys
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from aiohttp import WSMsgType, web
+from zeroconf import IPVersion
+from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
+
+from wattbridge import __version__
+from wattbridge.ble_hub import BleHub
+from wattbridge.config import (
+    DEFAULT_CONFIG_PATH,
+    BridgeConfig,
+    DeviceEntry,
+    load_config,
+    save_config,
+)
+from wattbridge.dircon_server import (
+    DirConServer,
+    detect_lan_ipv4,
+    targets_from_config,
+)
+from wattbridge.scanner import normalize_uuid, run_scan
+from wattbridge.telemetry import LogRingBuffer
+
+logger = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
+HTTP_MDNS_SERVICE_TYPE = "_http._tcp.local."
+
+TRAINER_SERVICE_UUIDS: set[str] = {
+    "00001826-0000-1000-8000-00805f9b34fb",  # FTMS
+    "00001818-0000-1000-8000-00805f9b34fb",  # CPS
+    "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",  # Tacx FE-C
+}
+HRM_SERVICE_UUIDS: set[str] = {
+    "0000180d-0000-1000-8000-00805f9b34fb",  # HRS
+}
+TRAINER_KEYWORDS: tuple[str, ...] = (
+    "tacx",
+    "neo",
+    "flux",
+    "kickr",
+    "wahoo",
+    "elite",
+    "direto",
+    "suito",
+    "saris",
+    "hammer",
+    "jetblack",
+    "victory",
+    "zwift hub",
+    "trainer",
+)
+HRM_KEYWORDS: tuple[str, ...] = (
+    "epix",
+    "fenix",
+    "forerunner",
+    "garmin",
+    "polar",
+    "tickr",
+    "hrm",
+    "heart",
+    "whoop",
+    "coospo",
+    "magene",
+    "watch",
+)
+
+ScannerFn = Callable[[float], Awaitable[list[dict[str, Any]]]]
+
+
+def rssi_to_signal(rssi: int | None) -> tuple[int, str]:
+    """Convert RSSI (dBm) into (bars 0..4, human label)."""
+    if rssi is None:
+        return 0, "Unknown"
+    if rssi >= -62:
+        return 4, "Excellent"
+    if rssi >= -74:
+        return 3, "Good"
+    if rssi >= -84:
+        return 2, "Fair"
+    return 1, "Weak"
+
+
+def _is_zwift_controller(record: dict[str, Any]) -> bool:
+    for mfg in record.get("manufacturer_data", []):
+        if mfg.get("company_id") == "0x094A":
+            return True
+    return False
+
+
+def matches_role(record: dict[str, Any], role: str) -> bool:
+    """Return True if a scanned BLE advertisement is a strong candidate for `role`."""
+    role = role.lower()
+    if role == "all":
+        return True
+
+    name = (record.get("name") or "").lower()
+    svcs = {normalize_uuid(u) for u in record.get("service_uuids", [])}
+
+    if role == "trainer":
+        if _is_zwift_controller(record):
+            return False
+        if svcs & TRAINER_SERVICE_UUIDS:
+            return True
+        return any(kw in name for kw in TRAINER_KEYWORDS)
+
+    if role == "hrm":
+        if svcs & HRM_SERVICE_UUIDS:
+            return True
+        return any(kw in name for kw in HRM_KEYWORDS)
+
+    if role == "extra":
+        return bool(record.get("interesting"))
+
+    return True
+
+
+def enrich_scan_record(record: dict[str, Any], role: str, paired_addrs: set[str]) -> dict[str, Any]:
+    bars, label = rssi_to_signal(record.get("rssi"))
+    addr = str(record.get("address", ""))
+    return {
+        **record,
+        "signal_bars": bars,
+        "signal_label": label,
+        "role_match": matches_role(record, role),
+        "already_paired": addr.lower() in paired_addrs,
+    }
+
+
+def compute_pipeline_health(
+    hub_snap: dict[str, Any],
+    dircon_snap: dict[str, Any],
+) -> dict[str, Any]:
+    """Compute the 3-stage top-bar health banner: Sensors -> Bridge -> Zwift."""
+    devices = hub_snap.get("devices", [])
+    total = len(devices)
+    connected = sum(1 for d in devices if d.get("status") == "connected")
+    connecting = sum(1 for d in devices if d.get("status") == "connecting")
+
+    if total == 0:
+        sensors_state = {"level": "idle", "summary": "No devices paired"}
+    elif connected == total:
+        sensors_state = {"level": "ok", "summary": f"{connected}/{total} connected"}
+    elif connected > 0 or connecting > 0:
+        sensors_state = {"level": "warn", "summary": f"{connected}/{total} connected"}
+    else:
+        sensors_state = {"level": "error", "summary": f"0/{total} connected"}
+
+    if not dircon_snap.get("running"):
+        bridge_state = {"level": "error", "summary": "DirCon stopped"}
+    elif not hub_snap.get("services"):
+        bridge_state = {"level": "warn", "summary": "Waiting for trainer"}
+    else:
+        bridge_state = {
+            "level": "ok",
+            "summary": f"{dircon_snap['advertise_ip']}:{dircon_snap['port']}",
+        }
+
+    clients = dircon_snap.get("clients", [])
+    if clients:
+        zwift_state = {
+            "level": "ok",
+            "summary": f"{clients[0]['peer_ip']}"
+            + (f" (+{len(clients) - 1})" if len(clients) > 1 else ""),
+        }
+    elif dircon_snap.get("running") and hub_snap.get("services"):
+        zwift_state = {"level": "warn", "summary": "Waiting for Zwift"}
+    else:
+        zwift_state = {"level": "idle", "summary": "Not connected"}
+
+    return {
+        "sensors": sensors_state,
+        "bridge": bridge_state,
+        "zwift": zwift_state,
+    }
+
+
+class WattBridgeWebApp:
+    """Coordinates Config, BleHub, DirConServer, HTTP mDNS, and the aiohttp Web UI."""
+
+    def __init__(
+        self,
+        *,
+        config_path: Path = DEFAULT_CONFIG_PATH,
+        config: BridgeConfig | None = None,
+        hub: BleHub | None = None,
+        dircon: DirConServer | None = None,
+        log_buffer: LogRingBuffer | None = None,
+        scanner_fn: ScannerFn = run_scan,
+        enable_http_mdns: bool = True,
+    ) -> None:
+        self.config_path = config_path
+        self.config = config if config is not None else load_config(config_path)
+        self.log_buffer = log_buffer if log_buffer is not None else LogRingBuffer(max_entries=250)
+        self.scanner_fn = scanner_fn
+        self.enable_http_mdns = enable_http_mdns
+
+        self._scan_lock = asyncio.Lock()
+        self._ws_clients: set[web.WebSocketResponse] = set()
+        self._ws_broadcast_task: asyncio.Task[None] | None = None
+        self._http_aiozc: AsyncZeroconf | None = None
+        self._http_mdns_info: AsyncServiceInfo | None = None
+
+        if hub is not None:
+            self.hub = hub
+        else:
+            self.hub = BleHub(
+                targets_from_config(self.config),
+                include_all_services=self.config.include_all_services,
+                on_gatt_changed=self._on_gatt_changed,
+            )
+
+        if dircon is not None:
+            self.dircon = dircon
+        else:
+            self.dircon = DirConServer(
+                self.hub,
+                device_name=self.config.effective_broadcast_name(),
+                mac_address=self.config.effective_mac(),
+                serial_number=self.config.effective_serial(),
+                advertise_ip=self.config.advertise_ip,
+                port=self.config.dircon_port,
+            )
+
+    async def _on_gatt_changed(self) -> None:
+        await self.dircon.refresh_mdns()
+        await self.broadcast_status()
+
+    def build_status(self) -> dict[str, Any]:
+        hub_snap = self.hub.status_snapshot()
+        dircon_snap = self.dircon.status_snapshot()
+        lan_ip = dircon_snap.get("advertise_ip") or detect_lan_ipv4()
+        web_port = self.config.web_port
+        port_suffix = "" if web_port == 80 else f":{web_port}"
+        mdns_url = f"http://{self.config.mdns_host}.local{port_suffix}"
+        ip_url = f"http://{lan_ip}{port_suffix}"
+
+        # Enrich hub devices with RSSI bar helpers for the UI.
+        for dev in hub_snap.get("devices", []):
+            bars, label = rssi_to_signal(dev.get("rssi"))
+            dev["signal_bars"] = bars
+            dev["signal_label"] = label
+
+        return {
+            "version": __version__,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "urls": {
+                "mdns": mdns_url,
+                "ip": ip_url,
+            },
+            "debug": logging.getLogger("wattbridge").level == logging.DEBUG,
+            "config": self.config.to_dict(),
+            "pipeline": compute_pipeline_health(hub_snap, dircon_snap),
+            "hub": hub_snap,
+            "dircon": dircon_snap,
+        }
+
+    async def start_http_mdns(self) -> None:
+        if not self.enable_http_mdns:
+            return
+        lan_ip = self.dircon.advertise_ip or detect_lan_ipv4()
+        self._http_aiozc = AsyncZeroconf(ip_version=IPVersion.V4Only)
+        await self._register_http_mdns(lan_ip)
+
+    async def _register_http_mdns(self, lan_ip: str) -> None:
+        if self._http_aiozc is None:
+            return
+        if self._http_mdns_info is not None:
+            try:
+                await self._http_aiozc.async_unregister_service(self._http_mdns_info)
+            except Exception:
+                logger.debug("Ignoring HTTP mDNS unregister error", exc_info=True)
+        host_label = self.config.mdns_host or "wattbridge"
+        info = AsyncServiceInfo(
+            type_=HTTP_MDNS_SERVICE_TYPE,
+            name=f"{self.config.effective_broadcast_name()}.{HTTP_MDNS_SERVICE_TYPE}",
+            addresses=[socket.inet_aton(lan_ip)],
+            port=self.config.web_port,
+            properties={"path": "/", "app": "wattbridge"},
+            server=f"{host_label}.local.",
+        )
+        await self._http_aiozc.async_register_service(info, allow_name_change=True)
+        self._http_mdns_info = info
+        logger.info("Web UI mDNS registered: http://%s.local:%d -> %s", host_label, self.config.web_port, lan_ip)
+
+    async def stop_http_mdns(self) -> None:
+        if self._http_aiozc is not None:
+            if self._http_mdns_info is not None:
+                try:
+                    await self._http_aiozc.async_unregister_service(self._http_mdns_info)
+                except Exception:
+                    pass
+            await self._http_aiozc.async_close()
+            self._http_aiozc = None
+            self._http_mdns_info = None
+
+    async def broadcast_status(self) -> None:
+        if not self._ws_clients:
+            return
+        payload = {"type": "status", "data": self.build_status()}
+        stale: list[web.WebSocketResponse] = []
+        for ws in list(self._ws_clients):
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                stale.append(ws)
+        for ws in stale:
+            self._ws_clients.discard(ws)
+
+    async def _ws_loop(self) -> None:
+        last_log_seq = 0
+        while True:
+            await asyncio.sleep(0.5)
+            if not self._ws_clients:
+                continue
+            await self.broadcast_status()
+            new_logs = self.log_buffer.tail(limit=50, since_seq=last_log_seq)
+            if new_logs:
+                last_log_seq = new_logs[-1]["seq"]
+                msg = {"type": "logs", "data": new_logs}
+                for ws in list(self._ws_clients):
+                    try:
+                        await ws.send_json(msg)
+                    except Exception:
+                        self._ws_clients.discard(ws)
+
+    async def _apply_config(self) -> None:
+        save_config(self.config, self.config_path)
+        self.hub.include_all_services = self.config.include_all_services
+        await self.hub.set_targets(targets_from_config(self.config))
+        await self.dircon.update_identity(
+            device_name=self.config.effective_broadcast_name(),
+            mac_address=self.config.effective_mac(),
+            serial_number=self.config.effective_serial(),
+            advertise_ip=self.config.advertise_ip,
+        )
+        if self._http_aiozc is not None:
+            await self._register_http_mdns(self.dircon.advertise_ip)
+        await self.broadcast_status()
+
+    # ------------------------------------------------------------------
+    # HTTP & WebSocket Route Handlers
+    # ------------------------------------------------------------------
+
+    async def handle_index(self, _request: web.Request) -> web.FileResponse:
+        return web.FileResponse(STATIC_DIR / "index.html")
+
+    async def handle_status(self, _request: web.Request) -> web.Response:
+        return web.json_response(self.build_status())
+
+    async def handle_scan(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json() if request.can_read_body else {}
+        except Exception:
+            body = {}
+        role = str(body.get("role", "all")).lower()
+        timeout = float(body.get("timeout", 6.0))
+        timeout = max(2.0, min(timeout, 20.0))
+        include_all = bool(body.get("include_all", False))
+
+        async with self._scan_lock:
+            try:
+                raw_records = await self.scanner_fn(timeout)
+            except Exception as exc:
+                logger.warning("BLE scan failed: %s", exc)
+                return web.json_response({"error": str(exc)}, status=500)
+
+        paired_addrs: set[str] = set()
+        if self.config.trainer:
+            paired_addrs.add(self.config.trainer.address.lower())
+        if self.config.hrm:
+            paired_addrs.add(self.config.hrm.address.lower())
+        for ex in self.config.extras:
+            paired_addrs.add(ex.address.lower())
+
+        enriched: list[dict[str, Any]] = []
+        for rec in raw_records:
+            self.hub.update_rssi(rec["address"], rec.get("rssi"), rec.get("name"))
+            item = enrich_scan_record(rec, role, paired_addrs)
+            if include_all or item["role_match"] or item["already_paired"]:
+                enriched.append(item)
+
+        enriched.sort(
+            key=lambda d: (
+                0 if d["role_match"] else 1,
+                -(d["rssi"] if d["rssi"] is not None else -999),
+                (d.get("name") or "").lower(),
+            )
+        )
+        return web.json_response(
+            {
+                "scanned_at": datetime.now(timezone.utc).isoformat(),
+                "role": role,
+                "total_seen": len(raw_records),
+                "devices": enriched,
+            }
+        )
+
+    async def handle_pair_device(self, request: web.Request) -> web.Response:
+        role = request.match_info["role"].lower()
+        if role not in ("trainer", "hrm", "extra"):
+            return web.json_response({"error": f"Unknown role: {role}"}, status=400)
+
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+
+        entry = DeviceEntry.from_dict(body)
+        if entry is None:
+            return web.json_response({"error": "Missing device 'address'"}, status=400)
+
+        if role == "trainer":
+            self.config.trainer = entry
+        elif role == "hrm":
+            self.config.hrm = entry
+        else:
+            existing_idx = next(
+                (i for i, e in enumerate(self.config.extras) if e.address.lower() == entry.address.lower()),
+                None,
+            )
+            if existing_idx is not None:
+                self.config.extras[existing_idx] = entry
+            else:
+                self.config.extras.append(entry)
+
+        await self._apply_config()
+        logger.info("Paired %s -> %s (%s)", role, entry.name or "<unnamed>", entry.address)
+        return web.json_response(self.build_status())
+
+    async def handle_unpair_device(self, request: web.Request) -> web.Response:
+        role = request.match_info["role"].lower()
+        address = request.query.get("address", "").strip().lower()
+
+        if role == "trainer":
+            self.config.trainer = None
+        elif role == "hrm":
+            self.config.hrm = None
+        elif role == "extra":
+            if address:
+                self.config.extras = [e for e in self.config.extras if e.address.lower() != address]
+            else:
+                self.config.extras = []
+        else:
+            return web.json_response({"error": f"Unknown role: {role}"}, status=400)
+
+        await self._apply_config()
+        logger.info("Unpaired %s %s", role, address or "")
+        return web.json_response(self.build_status())
+
+    async def handle_reconnect_device(self, request: web.Request) -> web.Response:
+        role = request.match_info["role"].lower()
+        ok = await self.hub.reconnect_role(role)
+        if not ok:
+            return web.json_response({"error": f"No active device for role {role!r}"}, status=404)
+        logger.info("Triggered reconnect for role %s", role)
+        return web.json_response(self.build_status())
+
+    async def handle_update_settings(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+
+        if "device_name" in body:
+            raw_name = body["device_name"]
+            self.config.device_name = str(raw_name).strip() or None if raw_name is not None else None
+        if "serial_number" in body:
+            raw_ser = body["serial_number"]
+            self.config.serial_number = str(raw_ser).strip() or None if raw_ser is not None else None
+        if "mdns_host" in body and body["mdns_host"]:
+            host = str(body["mdns_host"]).strip().lower()
+            if host.endswith(".local"):
+                host = host[: -len(".local")]
+            if host:
+                self.config.mdns_host = host
+        if "advertise_ip" in body:
+            raw_ip = body["advertise_ip"]
+            self.config.advertise_ip = str(raw_ip).strip() or None if raw_ip is not None else None
+        if "include_all_services" in body:
+            self.config.include_all_services = bool(body["include_all_services"])
+        if "dircon_port" in body and body["dircon_port"]:
+            self.config.dircon_port = int(body["dircon_port"])
+
+        await self._apply_config()
+        logger.info("Updated bridge settings (broadcast=%s)", self.config.effective_broadcast_name())
+        return web.json_response(self.build_status())
+
+    async def handle_dircon_refresh(self, _request: web.Request) -> web.Response:
+        await self.dircon.refresh_mdns()
+        if self._http_aiozc is not None:
+            await self._register_http_mdns(self.dircon.advertise_ip)
+        return web.json_response(self.build_status())
+
+    async def handle_logs(self, request: web.Request) -> web.Response:
+        limit = int(request.query.get("limit", "120"))
+        since_seq = int(request.query.get("since_seq", "0"))
+        return web.json_response({"entries": self.log_buffer.tail(limit=limit, since_seq=since_seq)})
+
+    async def handle_toggle_debug(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        enabled = bool(body.get("enabled", False))
+        logging.getLogger("wattbridge").setLevel(logging.DEBUG if enabled else logging.INFO)
+        logger.info("Debug logging %s", "enabled" if enabled else "disabled")
+        return web.json_response({"debug": enabled})
+
+    async def handle_diagnostics(self, _request: web.Request) -> web.Response:
+        return web.json_response(
+            {
+                "status": self.build_status(),
+                "logs": self.log_buffer.tail(limit=100),
+            }
+        )
+
+    async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse(heartbeat=20.0)
+        await ws.prepare(request)
+        self._ws_clients.add(ws)
+        try:
+            await ws.send_json({"type": "status", "data": self.build_status()})
+            await ws.send_json({"type": "logs", "data": self.log_buffer.tail(limit=80)})
+            async for msg in ws:
+                if msg.type == WSMsgType.ERROR:
+                    break
+        finally:
+            self._ws_clients.discard(ws)
+        return ws
+
+    def create_web_app(self) -> web.Application:
+        app = web.Application()
+        app.router.add_get("/", self.handle_index)
+        app.router.add_static("/static", STATIC_DIR, show_index=False)
+        app.router.add_get("/api/status", self.handle_status)
+        app.router.add_post("/api/scan", self.handle_scan)
+        app.router.add_put("/api/devices/{role}", self.handle_pair_device)
+        app.router.add_delete("/api/devices/{role}", self.handle_unpair_device)
+        app.router.add_post("/api/devices/{role}/reconnect", self.handle_reconnect_device)
+        app.router.add_put("/api/settings", self.handle_update_settings)
+        app.router.add_post("/api/dircon/refresh", self.handle_dircon_refresh)
+        app.router.add_get("/api/logs", self.handle_logs)
+        app.router.add_post("/api/debug", self.handle_toggle_debug)
+        app.router.add_get("/api/diagnostics", self.handle_diagnostics)
+        app.router.add_get("/ws", self.handle_ws)
+
+        async def _on_startup(_app: web.Application) -> None:
+            self._ws_broadcast_task = asyncio.create_task(self._ws_loop(), name="ws-broadcast")
+
+        async def _on_cleanup(_app: web.Application) -> None:
+            if self._ws_broadcast_task is not None:
+                self._ws_broadcast_task.cancel()
+                await asyncio.gather(self._ws_broadcast_task, return_exceptions=True)
+            for ws in list(self._ws_clients):
+                await ws.close()
+            self._ws_clients.clear()
+
+        app.on_startup.append(_on_startup)
+        app.on_cleanup.append(_on_cleanup)
+        return app
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="wattbridge",
+        description="Run WattBridge DirCon server + mobile-friendly Web UI.",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG_PATH,
+        help="Path to wattbridge.json config file (default: ./wattbridge.json).",
+    )
+    parser.add_argument(
+        "--web-port",
+        type=int,
+        default=None,
+        help="HTTP port for the Web UI (default: from config or 8080).",
+    )
+    parser.add_argument(
+        "--dircon-port",
+        type=int,
+        default=None,
+        help="TCP port for DirCon server (default: from config or 36866).",
+    )
+    parser.add_argument(
+        "--mdns-host",
+        default=None,
+        help="Local mDNS hostname without .local (default: 'wattbridge' -> http://wattbridge.local:8080).",
+    )
+    parser.add_argument(
+        "--ip",
+        default=None,
+        help="LAN IPv4 address to advertise via mDNS (auto-detected if omitted).",
+    )
+    parser.add_argument(
+        "--no-http-mdns",
+        action="store_true",
+        help="Disable _http._tcp.local. mDNS advertisement for the Web UI.",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Enable verbose wire-level DirCon/BLE logging.",
+    )
+    return parser
+
+
+async def run_server(args: argparse.Namespace) -> None:
+    cfg = load_config(args.config)
+    if args.web_port is not None:
+        cfg.web_port = args.web_port
+    if args.dircon_port is not None:
+        cfg.dircon_port = args.dircon_port
+    if args.mdns_host:
+        host = args.mdns_host.strip().lower()
+        cfg.mdns_host = host[:-6] if host.endswith(".local") else host
+    if args.ip:
+        cfg.advertise_ip = args.ip
+
+    log_buf = LogRingBuffer(max_entries=250)
+    logging.getLogger("wattbridge").addHandler(log_buf)
+
+    bridge_app = WattBridgeWebApp(
+        config_path=args.config,
+        config=cfg,
+        log_buffer=log_buf,
+        enable_http_mdns=not args.no_http_mdns,
+    )
+
+    await bridge_app.hub.start(wait_for_required_s=5.0)
+    await bridge_app.dircon.start()
+    await bridge_app.start_http_mdns()
+
+    aio_app = bridge_app.create_web_app()
+    runner = web.AppRunner(aio_app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=cfg.web_port)
+    await site.start()
+
+    lan_ip = bridge_app.dircon.advertise_ip
+    port_suffix = "" if cfg.web_port == 80 else f":{cfg.web_port}"
+    print("\nWattBridge is LIVE!")
+    print(f"  Web UI (Phone/LAN):  http://{cfg.mdns_host}.local{port_suffix}")
+    print(f"  Web UI (Direct IP):  http://{lan_ip}{port_suffix}")
+    print(f"  DirCon Broadcast:    {cfg.effective_broadcast_name()} ({lan_ip}:{cfg.dircon_port})")
+    print(f"  Config File:         {args.config.resolve()}")
+    print("  Press Ctrl+C to stop.\n")
+
+    try:
+        while True:
+            await asyncio.sleep(3600)
+    finally:
+        await runner.cleanup()
+        await bridge_app.stop_http_mdns()
+        await bridge_app.dircon.stop()
+        await bridge_app.hub.stop()
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    if args.debug:
+        logging.getLogger("wattbridge").setLevel(logging.DEBUG)
+    try:
+        asyncio.run(run_server(args))
+    except KeyboardInterrupt:
+        print("\nStopped.")
+        sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

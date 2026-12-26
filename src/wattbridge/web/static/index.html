@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>WattBridge — Indoor Cycling DirCon Bridge</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⚡</span>
+        <div>
+          <h1 class="brand-title">WattBridge</h1>
+          <div class="brand-sub" id="broadcast-pill">Connecting…</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="ws-pill" id="ws-pill" title="Live UI connection">
+          <span class="dot"></span>
+          <span id="ws-label">Live</span>
+        </span>
+        <button class="icon-btn" id="btn-settings" type="button" aria-label="Bridge Settings" title="Bridge Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 3-Stage End-to-End Health Pipeline -->
+    <section class="pipeline" aria-label="Signal Pipeline Health">
+      <div class="pipe-step" id="pipe-sensors">
+        <span class="pipe-dot"></span>
+        <div class="pipe-text">
+          <div class="pipe-label">1. BLE Sensors</div>
+          <div class="pipe-sub" id="pipe-sensors-sub">—</div>
+        </div>
+      </div>
+      <div class="pipe-arrow" aria-hidden="true">→</div>
+      <div class="pipe-step" id="pipe-bridge">
+        <span class="pipe-dot"></span>
+        <div class="pipe-text">
+          <div class="pipe-label">2. DirCon LAN</div>
+          <div class="pipe-sub" id="pipe-bridge-sub">—</div>
+        </div>
+      </div>
+      <div class="pipe-arrow" aria-hidden="true">→</div>
+      <div class="pipe-step" id="pipe-zwift">
+        <span class="pipe-dot"></span>
+        <div class="pipe-text">
+          <div class="pipe-label">3. Zwift / Apple TV</div>
+          <div class="pipe-sub" id="pipe-zwift-sub">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zwift-Style Pairing Tile Grid -->
+    <section class="tile-grid">
+      <!-- Smart Trainer Tile -->
+      <article class="tile" id="tile-trainer">
+        <div class="tile-head">
+          <div class="tile-title-row">
+            <span class="tile-icon tile-icon-trainer" aria-hidden="true">🚴</span>
+            <div>
+              <h2>Smart Trainer</h2>
+              <div class="tile-role-sub">Power · Resistance · Cadence · Virtual Shifting</div>
+            </div>
+          </div>
+          <span class="status-badge" id="trainer-status">Unpaired</span>
+        </div>
+
+        <div class="tile-body" id="trainer-body">
+          <div class="empty-state">No trainer paired yet. Tap <strong>Pair Trainer</strong> to scan.</div>
+        </div>
+
+        <div class="tile-actions">
+          <button class="btn btn-primary" type="button" data-scan-role="trainer" id="btn-pair-trainer">Pair Trainer</button>
+          <button class="btn btn-ghost" type="button" id="btn-reconnect-trainer" hidden>Reconnect</button>
+          <button class="btn btn-danger-ghost" type="button" id="btn-unpair-trainer" hidden>Unpair</button>
+        </div>
+      </article>
+
+      <!-- Heart Rate Monitor Tile -->
+      <article class="tile" id="tile-hrm">
+        <div class="tile-head">
+          <div class="tile-title-row">
+            <span class="tile-icon tile-icon-hrm" aria-hidden="true">❤️</span>
+            <div>
+              <h2>Heart Rate</h2>
+              <div class="tile-role-sub">Watch or Chest Strap (BLE 0x180D)</div>
+            </div>
+          </div>
+          <span class="status-badge" id="hrm-status">Unpaired</span>
+        </div>
+
+        <div class="tile-body" id="hrm-body">
+          <div class="empty-state">Optional. Pair your watch (HR Broadcast on) or chest strap.</div>
+        </div>
+
+        <div class="tile-actions">
+          <button class="btn btn-primary" type="button" data-scan-role="hrm" id="btn-pair-hrm">Pair Heart Rate</button>
+          <button class="btn btn-ghost" type="button" id="btn-reconnect-hrm" hidden>Reconnect</button>
+          <button class="btn btn-danger-ghost" type="button" id="btn-unpair-hrm" hidden>Unpair</button>
+        </div>
+      </article>
+
+      <!-- DirCon / Apple TV Output Tile -->
+      <article class="tile" id="tile-dircon">
+        <div class="tile-head">
+          <div class="tile-title-row">
+            <span class="tile-icon tile-icon-dircon" aria-hidden="true">📡</span>
+            <div>
+              <h2>Zwift / Apple TV Link</h2>
+              <div class="tile-role-sub">Direct Connect (DirCon · 0 Apple TV BLE slots)</div>
+            </div>
+          </div>
+          <span class="status-badge" id="dircon-status">Waiting</span>
+        </div>
+
+        <div class="tile-body" id="dircon-body"></div>
+
+        <div class="tile-actions">
+          <button class="btn btn-ghost" type="button" id="btn-refresh-mdns">Re-announce mDNS</button>
+          <button class="btn btn-ghost" type="button" id="btn-copy-url">Copy Phone URL</button>
+        </div>
+      </article>
+
+      <!-- Accessories Tile -->
+      <article class="tile" id="tile-extras">
+        <div class="tile-head">
+          <div class="tile-title-row">
+            <span class="tile-icon tile-icon-extra" aria-hidden="true">🧩</span>
+            <div>
+              <h2>Accessories</h2>
+              <div class="tile-role-sub">Optional extra BLE sensors</div>
+            </div>
+          </div>
+          <span class="status-badge badge-idle" id="extras-count">0 paired</span>
+        </div>
+
+        <div class="tile-body" id="extras-body">
+          <div class="empty-state">No extra accessories paired. Pair Click v2 directly to Apple TV's 2 free BLE slots.</div>
+        </div>
+
+        <div class="tile-actions">
+          <button class="btn btn-ghost" type="button" data-scan-role="extra">Add Accessory</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- Collapsible Troubleshooting & Live Logs Drawer -->
+    <section class="diag-section">
+      <details id="diag-details">
+        <summary class="diag-summary">
+          <span>Troubleshooting &amp; Live Logs</span>
+          <span class="diag-hint" id="diag-summary-hint">mDNS · Diagnostics · Logs</span>
+        </summary>
+        <div class="diag-content">
+          <div class="diag-toolbar">
+            <label class="toggle">
+              <input type="checkbox" id="toggle-debug" />
+              <span>Verbose Debug Logs</span>
+            </label>
+            <button class="btn btn-ghost btn-sm" type="button" id="btn-copy-diag">Copy Diagnostics JSON</button>
+          </div>
+          <div class="mdns-box" id="mdns-box"></div>
+          <div class="log-box" id="log-box" role="log" aria-live="polite"></div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- BLE Scan & Pair Modal -->
+  <div class="modal-backdrop" id="scan-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="scan-modal-title">
+      <div class="modal-head">
+        <h3 id="scan-modal-title">Scan for Devices</h3>
+        <button class="icon-btn" type="button" id="btn-close-scan" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-controls">
+        <label class="toggle">
+          <input type="checkbox" id="scan-show-all" />
+          <span>Show all BLE devices</span>
+        </label>
+        <button class="btn btn-ghost btn-sm" type="button" id="btn-rescan">Rescan</button>
+      </div>
+      <div class="scan-status" id="scan-status" hidden>
+        <span class="spinner"></span>
+        <span id="scan-status-text">Scanning nearby BLE devices…</span>
+      </div>
+      <div class="scan-list" id="scan-list"></div>
+    </div>
+  </div>
+
+  <!-- Bridge Settings Modal -->
+  <div class="modal-backdrop" id="settings-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-head">
+        <h3 id="settings-modal-title">Bridge Settings</h3>
+        <button class="icon-btn" type="button" id="btn-close-settings" aria-label="Close">✕</button>
+      </div>
+      <form class="settings-form" id="settings-form">
+        <label class="field">
+          <span>Broadcast Name (shown in Zwift)</span>
+          <input type="text" id="set-device-name" placeholder="Auto: WattBridge &lt;ShortID&gt;" maxlength="40" />
+          <small>Leave blank to auto-name using your trainer's ID (great for multi-trainer rooms).</small>
+        </label>
+        <label class="field">
+          <span>Serial Number Override</span>
+          <input type="text" id="set-serial" placeholder="Auto from trainer MAC" maxlength="20" />
+        </label>
+        <label class="field">
+          <span>Local Phone Hostname (.local)</span>
+          <input type="text" id="set-mdns-host" placeholder="wattbridge" maxlength="32" />
+          <small>Open from your phone at <code>http://&lt;name&gt;.local:8080</code></small>
+        </label>
+        <label class="field">
+          <span>DirCon TCP Port</span>
+          <input type="number" id="set-dircon-port" min="1024" max="65535" />
+          <small>Default is 36866 (change if running a second bridge on the same host).</small>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="set-all-services" />
+          <span>Expose vendor-proprietary BLE services</span>
+        </label>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" type="button" id="btn-cancel-settings">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save &amp; Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

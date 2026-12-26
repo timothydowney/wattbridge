@@ -39,5 +39,6 @@ jobs:
 
       - name: Smoke check CLI entrypoints
         run: |
+          wattbridge --help
           wattbridge-scan --help
           wattbridge-dircon --help
