@@ -7,12 +7,12 @@ and Zwift Virtual Shifting activity without interfering with raw DirCon passthro
 
 from __future__ import annotations
 
-from collections import deque
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import logging
 import struct
 import time
+from collections import deque
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 HRS_MEASUREMENT_UUID = "00002a37-0000-1000-8000-00805f9b34fb"
@@ -248,12 +248,15 @@ class TelemetryTracker:
         hr_age = _age(self.heart_rate_ts)
         zvs_age = _age(self.zvs_last_ts)
 
+        def _fresh(val: Any, age: float | None) -> Any:
+            return val if (age is not None and age <= self.stale_timeout_s) else None
+
         return {
-            "power_watts": self.power_watts if (power_age is not None and power_age <= self.stale_timeout_s) else None,
+            "power_watts": _fresh(self.power_watts, power_age),
             "power_age_s": power_age,
-            "cadence_rpm": self.cadence_rpm if (cadence_age is not None and cadence_age <= self.stale_timeout_s) else None,
+            "cadence_rpm": _fresh(self.cadence_rpm, cadence_age),
             "cadence_age_s": cadence_age,
-            "heart_rate_bpm": self.heart_rate_bpm if (hr_age is not None and hr_age <= self.stale_timeout_s) else None,
+            "heart_rate_bpm": _fresh(self.heart_rate_bpm, hr_age),
             "heart_rate_age_s": hr_age,
             "virtual_shifting_active": zvs_age is not None and zvs_age <= 15.0,
             "virtual_shifting_age_s": zvs_age,

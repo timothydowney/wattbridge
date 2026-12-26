@@ -4,14 +4,13 @@ import struct
 from wattbridge.telemetry import (
     CPS_MEASUREMENT_UUID,
     CSC_MEASUREMENT_UUID,
-    FTMS_INDOOR_BIKE_UUID,
     HRS_MEASUREMENT_UUID,
     ZWIFT_ASYNC_UUID,
     ZWIFT_SYNC_RX_UUID,
     LogRingBuffer,
     TelemetryTracker,
-    parse_cycling_power,
     parse_csc_measurement,
+    parse_cycling_power,
     parse_ftms_indoor_bike,
     parse_heart_rate,
 )

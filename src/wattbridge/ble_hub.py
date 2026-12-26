@@ -6,12 +6,13 @@ for the DirCon server and Web UI.
 from __future__ import annotations
 
 import asyncio
-from collections import deque
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
 import logging
 import time
-from typing import Any, Awaitable, Callable
+from collections import deque
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
 
 from bleak import BleakClient, BleakScanner
 
@@ -468,9 +469,14 @@ class BleHub:
                 dev.resolved_address = addr
                 logger.info("[%s] Connecting to BLE %s...", dev.device_id, addr)
 
-                def _on_disconnect(_client: BleakClient) -> None:
-                    logger.warning("[%s] BLE disconnected (%s)", dev.device_id, addr)
-                    disconnected_event.set()
+                def _on_disconnect(
+                    _client: BleakClient,
+                    *,
+                    _addr: str = addr,
+                    _ev: asyncio.Event = disconnected_event,
+                ) -> None:
+                    logger.warning("[%s] BLE disconnected (%s)", dev.device_id, _addr)
+                    _ev.set()
 
                 client = BleakClient(
                     addr,

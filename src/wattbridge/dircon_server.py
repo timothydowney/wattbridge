@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections import deque
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
 import logging
-from pathlib import Path
 import socket
 import sys
 import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from zeroconf import IPVersion
