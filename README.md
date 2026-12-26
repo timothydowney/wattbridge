@@ -24,31 +24,35 @@ Apple TV allows only **2 direct BLE connections** for apps (the 3rd slot is rese
    pip install -e ".[dev]"
    ```
 
-2. **Scan nearby cycling BLE devices** to find your trainer and HRM addresses:
+2. **Start WattBridge (DirCon + Mobile-Friendly Web UI):**
    ```powershell
-   wattbridge-scan scan
-   # Optional: full GATT inspection saved to docs/device-scans/
-   wattbridge-scan inspect --save
+   wattbridge
    ```
+   Open **`http://wattbridge.local:8080`** (or the printed LAN IP) from your phone or laptop to:
+   * Scan nearby BLE devices with live **RSSI signal strength**
+   * Pair your **Smart Trainer** and **Heart Rate Monitor** (saved automatically to `wattbridge.json`)
+   * Monitor live **Watts, RPM, BPM, Virtual Shifting, and Apple TV DirCon status**
 
-3. **Run the DirCon Bridge:**
-   ```powershell
-   # Trainer only (advertises as "WattBridge <last-4-MAC>" by default)
-   wattbridge-dircon --trainer AA:BB:CC:DD:EE:FF
+3. Open **Zwift on Apple TV** and pair your `WattBridge ...` device (shown with a Wi-Fi/network icon) for Power, Resistance, Cadence, and Heart Rate—then pair your controllers natively over Apple TV Bluetooth.
 
-   # Trainer + Heart Rate Monitor with custom broadcast name
-   wattbridge-dircon --trainer AA:BB:CC:DD:EE:FF --hrm 11:22:33:44:55:66 --name "WattBridge 07103" --debug
-   ```
+### Standalone CLIs (Headless / Recon)
+```powershell
+# Scan or inspect BLE GATT tables
+wattbridge-scan scan
+wattbridge-scan inspect --save
 
-4. Open **Zwift on Apple TV** and pair your `WattBridge ...` device (shown with a Wi-Fi/network icon) for Power, Resistance, Cadence, and Heart Rate—then pair your controllers natively over Apple TV Bluetooth.
+# Run DirCon bridge without Web UI
+wattbridge-dircon --trainer AA:BB:CC:DD:EE:FF --hrm 11:22:33:44:55:66
+wattbridge-dircon --config wattbridge.json --debug
+```
 
-*(Windows note: Allow inbound TCP `36866` and mDNS UDP `5353` on Private networks when prompted by Windows Firewall.)*
+*(Windows note: Allow inbound TCP `36866`, TCP `8080`, and mDNS UDP `5353` on Private networks when prompted by Windows Firewall.)*
 
 ## Roadmap
 
-1. **Milestone 1 (Complete):** BLE GATT scanner (`wattbridge-scan`) + DirCon bridge prototype (`wattbridge-dircon`) verified live on Apple TV with Tacx Neo 2T (including Virtual Shifting `0xFC82`), Garmin Epix Pro Gen 2 HR (`0x180D`), and Zwift Click v2.
-2. **Milestone 2 (Next):** Lightweight local **Web UI** inspired by Zwift's pairing screen—live BLE scanning with RSSI signal strength, device selection persisted to config, and real-time connection & telemetry troubleshooting.
-3. **Milestone 3:** Turnkey **Raspberry Pi** deployment (`systemd` service) + multi-trainer profile support.
+1. **Milestone 1 (Complete):** BLE GATT scanner (`wattbridge-scan`) + DirCon bridge (`wattbridge-dircon`) verified live on Apple TV with Tacx Neo 2T (including Virtual Shifting `0xFC82`), Garmin Epix Pro Gen 2 HR (`0x180D`), and Zwift Click v2.
+2. **Milestone 2 (Complete):** Persisted config (`wattbridge.json`), live telemetry decoders, and mobile-friendly Zwift-style pairing & troubleshooting **Web UI** (`wattbridge`, accessible via `http://wattbridge.local:8080`).
+3. **Milestone 3 (Next):** Turnkey **Raspberry Pi** deployment (`systemd` service) + multi-trainer profile guide.
 4. **Research Backlog:** Controller masquerading / sensor fusion (combining Zwift Click v2 buttons with Tacx Alpine physical handlebar steering).
 
 See [docs/research.md](docs/research.md) for full protocol notes, real GATT dumps, and architecture comparisons.
