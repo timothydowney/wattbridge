@@ -133,8 +133,12 @@ Saved raw dumps:
    * Still TODO: Inspect Alpine's GATT table when put into Zwift pairing mode (hold Auto button until blue LEDs flash) to determine its steering service UUID and test whether Zwift accepts it over DirCon.
 
 ### Remaining Open Questions for Option B Prototype
-1. Does Zwift on Apple TV accept **Tacx FE-C (`6e40fec1-...`) + `0x1818` + `0x1816` + `0xFC82` + `0x180D`** directly over DirCon (`_wahoo-fitness-tnp._tcp`), OR does Zwift's DirCon client require **`0x1826` (FTMS)** in `ble-service-uuids` to appear under *Controllable*? (Easy to test live in our minimal DirCon server!)
+1. Does Zwift on Apple TV accept **Tacx FE-C (`6e40fec1-...`) + `0x1818` + `0x1816` + `0xFC82` + `0x180D`** directly over DirCon (`_wahoo-fitness-tnp._tcp`), OR does Zwift's DirCon client require **`0x1826` (FTMS)** in `ble-service-uuids` to appear under *Controllable*? (Easy to test live with `btbridge-dircon --debug`!)
 2. What exact GATT service does **Alpine 44255** expose in Zwift pairing mode, and will Zwift accept steering over DirCon?
+
+### Planned UX & Architecture Notes
+* **Lean prototype first:** CLI-only (`btbridge-dircon`) while validating Zwift Apple TV discovery, resistance control, and Virtual Shifting.
+* **Web UI (next phase):** `BleHub.status_snapshot()` is already structured as a JSON-ready status model so we can layer a small local web UI on top later (trigger BLE scans, select/save which devices to bridge, and display live connection status + notification counts for easy troubleshooting when running headless on the Raspberry Pi).
 
 ---
 

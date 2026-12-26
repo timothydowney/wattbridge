@@ -1,0 +1,411 @@
+"""Async BLE Central hub that connects to multiple cycling peripherals and
+presents a unified virtual GATT table for the DirCon server (and future web UI).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import logging
+from typing import Any, Callable, Awaitable
+
+from bleak import BleakClient, BleakScanner
+
+from btbridge.dircon_protocol import ble_properties_to_dircon
+from btbridge.scanner import normalize_uuid
+
+logger = logging.getLogger(__name__)
+
+# Services to exclude from the proxied virtual GATT table by default.
+EXCLUDED_SERVICES: set[str] = {
+    "00001800-0000-1000-8000-00805f9b34fb",  # Generic Access
+    "00001801-0000-1000-8000-00805f9b34fb",  # Generic Attribute
+    "0000fe59-0000-1000-8000-00805f9b34fb",  # Nordic Secure DFU
+}
+
+# Core fitness/Zwift/Tacx services proxied by default.
+DEFAULT_ALLOWED_SERVICES: set[str] = {
+    "0000180a-0000-1000-8000-00805f9b34fb",  # Device Information
+    "0000180d-0000-1000-8000-00805f9b34fb",  # Heart Rate Service
+    "0000180f-0000-1000-8000-00805f9b34fb",  # Battery Service
+    "00001816-0000-1000-8000-00805f9b34fb",  # Cycling Speed & Cadence
+    "00001818-0000-1000-8000-00805f9b34fb",  # Cycling Power Service
+    "00001826-0000-1000-8000-00805f9b34fb",  # Fitness Machine Service (FTMS)
+    "0000fc82-0000-1000-8000-00805f9b34fb",  # Zwift Virtual Shifting (0xFC82)
+    "00000001-19ca-4651-86e5-fa29dcdd09d1",  # Zwift Legacy Service
+    "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",  # Tacx FE-C over BLE
+    "347b0001-7635-408b-8918-8ff3949ce592",  # Elite Sterzo Steering
+}
+
+NotificationCallback = Callable[[str, bytes], Awaitable[None] | None]
+
+
+@dataclass(frozen=True)
+class TargetDeviceConfig:
+    """Configuration for a single upstream BLE device to bridge."""
+
+    role: str  # e.g. "trainer", "hrm", "steering"
+    address: str | None = None
+    name_contains: str | None = None
+    required: bool = False
+
+
+@dataclass
+class VirtualCharacteristic:
+    uuid: str
+    service_uuid: str
+    device_id: str
+    properties: list[str]
+    dircon_properties: int
+
+
+@dataclass
+class VirtualService:
+    uuid: str
+    device_id: str
+    characteristics: list[VirtualCharacteristic] = field(default_factory=list)
+
+
+@dataclass
+class UpstreamDeviceState:
+    device_id: str
+    config: TargetDeviceConfig
+    resolved_address: str | None = None
+    resolved_name: str = ""
+    status: str = "disconnected"  # disconnected | connecting | connected
+    last_error: str | None = None
+    connected_at: str | None = None
+    services: list[str] = field(default_factory=list)
+    notifications_forwarded: int = 0
+    client: BleakClient | None = None
+    active_ble_notifies: set[str] = field(default_factory=set)
+
+
+class BleHub:
+    """Manages connections to upstream BLE peripherals and exposes a merged GATT view."""
+
+    def __init__(
+        self,
+        targets: list[TargetDeviceConfig],
+        *,
+        include_all_services: bool = False,
+        reconnect_interval_s: float = 5.0,
+        connect_timeout_s: float = 15.0,
+        on_gatt_changed: Callable[[], Awaitable[None] | None] | None = None,
+    ) -> None:
+        self.targets = targets
+        self.include_all_services = include_all_services
+        self.reconnect_interval_s = reconnect_interval_s
+        self.connect_timeout_s = connect_timeout_s
+        self._on_gatt_changed = on_gatt_changed
+
+        self._devices: dict[str, UpstreamDeviceState] = {}
+        for idx, cfg in enumerate(targets):
+            dev_id = f"{cfg.role}-{idx}"
+            self._devices[dev_id] = UpstreamDeviceState(
+                device_id=dev_id,
+                config=cfg,
+                resolved_address=cfg.address,
+            )
+
+        # Merged GATT routing tables (ordered by target priority).
+        self._services: dict[str, VirtualService] = {}
+        self._char_to_device: dict[str, VirtualCharacteristic] = {}
+
+        # Downstream notification subscribers: char_uuid -> set of callbacks.
+        self._subscribers: dict[str, set[NotificationCallback]] = {}
+        self._running = False
+        self._tasks: list[asyncio.Task[None]] = []
+        self._gatt_lock = asyncio.Lock()
+
+    async def start(self, wait_for_required_s: float = 20.0) -> None:
+        """Start background connection loops for all configured target devices."""
+        self._running = True
+        for dev in self._devices.values():
+            task = asyncio.create_task(self._device_loop(dev), name=f"ble-{dev.device_id}")
+            self._tasks.append(task)
+
+        required_devs = [d for d in self._devices.values() if d.config.required]
+        if required_devs and wait_for_required_s > 0:
+            deadline = asyncio.get_running_loop().time() + wait_for_required_s
+            while asyncio.get_running_loop().time() < deadline:
+                if all(d.status == "connected" for d in required_devs):
+                    break
+                await asyncio.sleep(0.25)
+
+    async def stop(self) -> None:
+        """Disconnect all upstream BLE devices and stop reconnect tasks."""
+        self._running = False
+        for task in self._tasks:
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks.clear()
+
+        for dev in self._devices.values():
+            if dev.client and dev.client.is_connected:
+                try:
+                    await dev.client.disconnect()
+                except Exception:
+                    logger.debug("Ignoring disconnect error for %s", dev.device_id, exc_info=True)
+            dev.client = None
+            dev.status = "disconnected"
+            dev.active_ble_notifies.clear()
+
+    def get_service_uuids(self) -> list[str]:
+        return list(self._services.keys())
+
+    def get_service(self, service_uuid: str) -> VirtualService | None:
+        return self._services.get(normalize_uuid(service_uuid))
+
+    def get_characteristic(self, char_uuid: str) -> VirtualCharacteristic | None:
+        return self._char_to_device.get(normalize_uuid(char_uuid))
+
+    def status_snapshot(self) -> dict[str, Any]:
+        """Return a JSON-serializable status snapshot (used for CLI logs & future web UI)."""
+        return {
+            "services": list(self._services.keys()),
+            "devices": [
+                {
+                    "id": d.device_id,
+                    "role": d.config.role,
+                    "address": d.resolved_address,
+                    "name": d.resolved_name,
+                    "status": d.status,
+                    "connected_at": d.connected_at,
+                    "last_error": d.last_error,
+                    "services": list(d.services),
+                    "notifications_forwarded": d.notifications_forwarded,
+                }
+                for d in self._devices.values()
+            ],
+        }
+
+    async def read_characteristic(self, char_uuid: str) -> bytes:
+        cu = normalize_uuid(char_uuid)
+        vchar = self._char_to_device.get(cu)
+        if vchar is None:
+            raise KeyError(f"Characteristic not found: {cu}")
+        dev = self._devices[vchar.device_id]
+        if dev.client is None or not dev.client.is_connected:
+            raise ConnectionError(f"Upstream device {dev.device_id} not connected")
+        raw = await dev.client.read_gatt_char(cu)
+        return bytes(raw)
+
+    async def write_characteristic(self, char_uuid: str, data: bytes) -> None:
+        cu = normalize_uuid(char_uuid)
+        vchar = self._char_to_device.get(cu)
+        if vchar is None:
+            raise KeyError(f"Characteristic not found: {cu}")
+        dev = self._devices[vchar.device_id]
+        if dev.client is None or not dev.client.is_connected:
+            raise ConnectionError(f"Upstream device {dev.device_id} not connected")
+
+        # Crucial for devices like Tacx Neo 2T 0xFC82 where char 00000003 ONLY supports
+        # write-without-response (WinRT errors if response=True is forced).
+        use_response = "write" in vchar.properties
+        await dev.client.write_gatt_char(cu, data, response=use_response)
+
+    async def set_notification_subscription(
+        self,
+        char_uuid: str,
+        callback: NotificationCallback,
+        enabled: bool,
+    ) -> None:
+        cu = normalize_uuid(char_uuid)
+        vchar = self._char_to_device.get(cu)
+        if vchar is None:
+            raise KeyError(f"Characteristic not found: {cu}")
+        if not (vchar.dircon_properties & 0x04):
+            raise PermissionError(f"Characteristic {cu} does not support notify/indicate")
+
+        subs = self._subscribers.setdefault(cu, set())
+        if enabled:
+            subs.add(callback)
+        else:
+            subs.discard(callback)
+
+        await self._sync_ble_notify(vchar.device_id, cu)
+
+    async def remove_subscriber(self, callback: NotificationCallback) -> None:
+        """Remove a disconnected downstream client callback from all subscriptions."""
+        affected: list[tuple[str, str]] = []
+        for cu, subs in list(self._subscribers.items()):
+            if callback in subs:
+                subs.discard(callback)
+                vchar = self._char_to_device.get(cu)
+                if vchar is not None:
+                    affected.append((vchar.device_id, cu))
+        for dev_id, cu in affected:
+            await self._sync_ble_notify(dev_id, cu)
+
+    async def _sync_ble_notify(self, dev_id: str, char_uuid: str) -> None:
+        dev = self._devices.get(dev_id)
+        if dev is None or dev.client is None or not dev.client.is_connected:
+            return
+        want = bool(self._subscribers.get(char_uuid))
+        have = char_uuid in dev.active_ble_notifies
+
+        if want and not have:
+            def _handler(_sender: Any, data: bytearray) -> None:
+                dev.notifications_forwarded += 1
+                self._dispatch_notification(char_uuid, bytes(data))
+
+            await dev.client.start_notify(char_uuid, _handler)
+            dev.active_ble_notifies.add(char_uuid)
+            logger.debug("[%s] Enabled BLE notify/indicate on %s", dev_id, char_uuid)
+        elif not want and have:
+            try:
+                await dev.client.stop_notify(char_uuid)
+            except Exception:
+                logger.debug("[%s] stop_notify failed for %s", dev_id, char_uuid, exc_info=True)
+            dev.active_ble_notifies.discard(char_uuid)
+            logger.debug("[%s] Disabled BLE notify/indicate on %s", dev_id, char_uuid)
+
+    def _dispatch_notification(self, char_uuid: str, payload: bytes) -> None:
+        subs = list(self._subscribers.get(char_uuid, ()))
+        if not subs:
+            return
+        loop = asyncio.get_running_loop()
+        for cb in subs:
+            res = cb(char_uuid, payload)
+            if asyncio.iscoroutine(res):
+                loop.create_task(res)
+
+    async def _resolve_address(self, dev: UpstreamDeviceState) -> str | None:
+        if dev.config.address:
+            return dev.config.address
+        if not dev.config.name_contains:
+            return None
+        needle = dev.config.name_contains.lower()
+        found = await BleakScanner.discover(timeout=5.0)
+        for d in found:
+            if d.name and needle in d.name.lower():
+                dev.resolved_address = d.address
+                dev.resolved_name = d.name
+                return d.address
+        return None
+
+    async def _device_loop(self, dev: UpstreamDeviceState) -> None:
+        while self._running:
+            disconnected_event = asyncio.Event()
+            try:
+                addr = await self._resolve_address(dev)
+                if not addr:
+                    dev.status = "disconnected"
+                    dev.last_error = f"Device matching {dev.config.name_contains!r} not found"
+                    logger.info("[%s] %s; retrying in %.1fs", dev.device_id, dev.last_error, self.reconnect_interval_s)
+                    await asyncio.sleep(self.reconnect_interval_s)
+                    continue
+
+                dev.status = "connecting"
+                dev.resolved_address = addr
+                logger.info("[%s] Connecting to BLE %s...", dev.device_id, addr)
+
+                def _on_disconnect(_client: BleakClient) -> None:
+                    logger.warning("[%s] BLE disconnected (%s)", dev.device_id, addr)
+                    disconnected_event.set()
+
+                client = BleakClient(
+                    addr,
+                    timeout=self.connect_timeout_s,
+                    disconnected_callback=_on_disconnect,
+                )
+                await client.connect()
+                dev.client = client
+                dev.status = "connected"
+                dev.last_error = None
+                dev.connected_at = datetime.now(timezone.utc).isoformat()
+                dev.active_ble_notifies.clear()
+
+                await self._rebuild_gatt_table()
+                logger.info(
+                    "[%s] Connected to %s; proxying %d service(s): %s",
+                    dev.device_id,
+                    addr,
+                    len(dev.services),
+                    ", ".join(dev.services),
+                )
+
+                # Re-attach any active downstream notification subscriptions after reconnect.
+                for cu, subs in list(self._subscribers.items()):
+                    if subs:
+                        vchar = self._char_to_device.get(cu)
+                        if vchar and vchar.device_id == dev.device_id:
+                            try:
+                                await self._sync_ble_notify(dev.device_id, cu)
+                            except Exception as exc:
+                                logger.warning("[%s] Failed to re-enable notify on %s: %s", dev.device_id, cu, exc)
+
+                # Stay connected until disconnect or shutdown.
+                await disconnected_event.wait()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                dev.last_error = str(exc)
+                logger.warning("[%s] Connection error: %s", dev.device_id, exc)
+            finally:
+                if dev.client is not None:
+                    try:
+                        if dev.client.is_connected:
+                            await dev.client.disconnect()
+                    except Exception:
+                        pass
+                dev.client = None
+                dev.active_ble_notifies.clear()
+                dev.status = "disconnected"
+                dev.services = []
+                if self._running:
+                    await self._rebuild_gatt_table()
+                    await asyncio.sleep(self.reconnect_interval_s)
+
+    def _service_allowed(self, service_uuid: str) -> bool:
+        if service_uuid in EXCLUDED_SERVICES:
+            return False
+        if self.include_all_services:
+            return True
+        return service_uuid in DEFAULT_ALLOWED_SERVICES
+
+    async def _rebuild_gatt_table(self) -> None:
+        async with self._gatt_lock:
+            new_services: dict[str, VirtualService] = {}
+            new_chars: dict[str, VirtualCharacteristic] = {}
+
+            for dev in self._devices.values():
+                dev.services = []
+                if dev.client is None or not dev.client.is_connected:
+                    continue
+                for svc in dev.client.services:
+                    su = normalize_uuid(svc.uuid)
+                    if not self._service_allowed(su):
+                        continue
+                    # First configured device (e.g. primary trainer) owns duplicate services like 0x180A.
+                    if su in new_services:
+                        continue
+                    vsvc = VirtualService(uuid=su, device_id=dev.device_id)
+                    for ch in svc.characteristics:
+                        cu = normalize_uuid(ch.uuid)
+                        if cu in new_chars:
+                            continue
+                        props = list(ch.properties)
+                        vchar = VirtualCharacteristic(
+                            uuid=cu,
+                            service_uuid=su,
+                            device_id=dev.device_id,
+                            properties=props,
+                            dircon_properties=ble_properties_to_dircon(props),
+                        )
+                        vsvc.characteristics.append(vchar)
+                        new_chars[cu] = vchar
+                    new_services[su] = vsvc
+                    dev.services.append(su)
+
+            changed = list(new_services.keys()) != list(self._services.keys())
+            self._services = new_services
+            self._char_to_device = new_chars
+
+        if changed and self._on_gatt_changed is not None:
+            res = self._on_gatt_changed()
+            if asyncio.iscoroutine(res):
+                await res
