@@ -146,10 +146,21 @@ Saved raw dumps:
   * Attempting to also pair **Alpine** via direct BLE triggered Apple TV's **2-device limit exceeded** error—confirming Click v2 consumes both of Apple TV's 2 BLE slots.
 * **Implementation Gotcha Fixed:** Wahoo's `_wahoo-fitness-tnp._tcp.local.` service type is 17 bytes (> RFC 6335's 15-byte limit); `zeroconf` requires `strict=False` on `async_register_service` (and unregister + re-register on TXT updates).
 
-### Next Experiments
-1. **Alpine Steering over DirCon:** Test exposing `Alpine 44255` (`fe031000-...`, `fe03a000-...`, `0x180A`, plus `FE1F` in mDNS TXT) via a second DirCon instance (port `36867`) or merged into the main DirCon server to see if Zwift on Apple TV discovers it under *Controls* over Wi-Fi.
-2. **Epix Pro Heart Rate (`0x180D`) over DirCon:** Test with watch HR broadcast enabled (`--hrm 38:F9:F5:3E:78:88`).
-3. **Backup for Steering/Controllers:** If Zwift ignores `fe031000` over DirCon, test whether Zwift accepts **Click v2 (`0xFC82`)** or **Elite Sterzo (`347b0001-...`)** over DirCon.
+### Live Apple TV Test #2 Results (2026-12-26) — Core Goal 100% Proven!
+* **Unified Bridge (`Neo 2T + Epix Pro + Alpine` on TCP `36866`):**
+  * **Garmin Epix Pro Heart Rate (`0x180D` / `0x2A37`) over DirCon:** ✅ **Confirmed working live!** Zwift discovered `0x180D`, enabled `0x2A37`, and displayed live HR under `Tacx Neo 2T Bridge` (Wi-Fi icon) using **0 Apple TV BLE slots**.
+  * **Tacx Neo 2T + Virtual Shifting (`0xFC82`) over DirCon:** ✅ **Confirmed working live with zero lag.**
+  * **Zwift Click v2 (both pods):** ✅ **Paired natively to Apple TV's 2 BLE slots** (virtual shifting + steering buttons working).
+  * **Tacx Alpine Steering (`fe031000-...`) over DirCon:** ❌ Not selectable in Zwift's *Controls* tile.
+    * *Standalone Alpine DirCon (`36867`):* Ignored completely by Zwift (Zwift's DirCon mDNS scanner only connects to devices advertising a trainer service).
+    * *Merged onto Neo 2T DirCon (`36866`):* Zwift *did* discover `fe031000`, read `fe031001`, and subscribe to `fe031002`, `fe031008` (live steering angle bytes `004afe`..`0082ff`), and `fe03100f`—yet still did not surface `Tacx Neo 2T Bridge` in the *Controls* tile (nor did adding `347b0001` Sterzo / `a026ee0d` KICKR Bike to mDNS TXT alone).
+    * *Note:* Alpine **incline/decline gradient simulation** still works automatically through the Neo 2T—only handlebar steering is omitted (while Click v2 provides button steering + virtual shifting).
+
+### Agreed Production Architecture (Option B — DirCon)
+* **Over LAN DirCon (0 Apple TV BLE slots):** Tacx Neo 2T (Power, Cadence, Controllable Resistance, Road Feel, Alpine grade sync, Zwift Virtual Shifting `0xFC82`) + Garmin Epix Pro Gen 2 (Heart Rate `0x180D`).
+* **Over Native Apple TV BLE (2 of 2 slots):** Both Zwift Click v2 pods (`0x0A` & `0x0B`).
+* **Next Milestone:** Add a lightweight local **Web UI** (BLE scanner, device selection/persistence, live connection & packet telemetry status) and prepare clean **Raspberry Pi** deployment (`systemd` service).
+* **Future Optional Stretch (Low Priority):** Revisit Alpine steering either by testing `347b0001` (Sterzo) / `a026ee0d` (KICKR Bike) inside the TCP `0x01 Discover Services` table + steering translation shim, or by unifying Click v2 into a single `Zwift SF2` BLE peripheral on the Pi.
 
 ### Planned UX & Architecture Notes
 * **Lean prototype first:** CLI-only (`btbridge-dircon`) while validating Zwift Apple TV discovery, resistance control, and Virtual Shifting.
