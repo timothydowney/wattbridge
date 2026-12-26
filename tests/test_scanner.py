@@ -1,4 +1,4 @@
-from btbridge.scanner import (
+from wattbridge.scanner import (
     decode_manufacturer_data,
     describe_service,
     is_interesting_device,

@@ -3,10 +3,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "btbridge"
+name = "wattbridge"
 version = "0.1.0"
-description = "BLE-to-DirCon and BLE multiplexing bridge for Zwift on Apple TV"
+description = "Open-source BLE-to-DirCon indoor cycling sensor bridge for Apple TV and Zwift"
 readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = [
     "bleak>=0.22.0",
@@ -19,8 +20,8 @@ dev = [
 ]
 
 [project.scripts]
-btbridge-scan = "btbridge.scanner:main"
-btbridge-dircon = "btbridge.dircon_server:main"
+wattbridge-scan = "wattbridge.scanner:main"
+wattbridge-dircon = "wattbridge.dircon_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

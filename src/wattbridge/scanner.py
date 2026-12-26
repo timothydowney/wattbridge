@@ -1,11 +1,11 @@
 """BLE device scanner and GATT inspector for cycling / Zwift hardware recon.
 
 Usage examples:
-    python -m btbridge.scanner scan
-    python -m btbridge.scanner scan --all --timeout 12 --save
-    python -m btbridge.scanner inspect
-    python -m btbridge.scanner inspect --match Tacx --match Epix --match Zwift --match Alpine --save
-    python -m btbridge.scanner inspect --address AA:BB:CC:DD:EE:FF --save
+    python -m wattbridge.scanner scan
+    python -m wattbridge.scanner scan --all --timeout 12 --save
+    python -m wattbridge.scanner inspect
+    python -m wattbridge.scanner inspect --match Tacx --match Epix --match Zwift --match Alpine --save
+    python -m wattbridge.scanner inspect --address AA:BB:CC:DD:EE:FF --save
 """
 
 from __future__ import annotations
@@ -454,7 +454,7 @@ def select_interactive(displayed: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="btbridge.scanner",
+        prog="wattbridge-scan",
         description="Scan and inspect BLE cycling / Zwift / Tacx / Garmin devices.",
     )
     sub = parser.add_subparsers(dest="command", required=True)

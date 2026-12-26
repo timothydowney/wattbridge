@@ -1,8 +1,8 @@
 import asyncio
 from typing import Any
 
-from btbridge.ble_hub import VirtualCharacteristic, VirtualService
-from btbridge.dircon_protocol import (
+from wattbridge.ble_hub import VirtualCharacteristic, VirtualService
+from wattbridge.dircon_protocol import (
     DIRCON_VERSION,
     HEADER_SIZE,
     UUID_SIZE,
@@ -17,7 +17,13 @@ from btbridge.dircon_protocol import (
     bytes_to_uuid,
     uuid_to_bytes,
 )
-from btbridge.dircon_server import DirConServer
+from wattbridge.dircon_server import DirConServer, default_broadcast_name
+
+
+def test_default_broadcast_name() -> None:
+    assert default_broadcast_name("C9:65:0D:ED:29:DE") == "WattBridge 29DE"
+    assert default_broadcast_name("C9:65:0D:ED:29:DE", serial_number="07103") == "WattBridge 07103"
+    assert default_broadcast_name("E1:D2:A2:F1:67:D0") == "WattBridge 67D0"
 
 
 def test_ble_properties_mapping() -> None:

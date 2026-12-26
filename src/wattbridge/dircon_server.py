@@ -1,9 +1,9 @@
 """DirCon (_wahoo-fitness-tnp._tcp) TCP server + mDNS advertiser + lean CLI.
 
 Usage examples:
-    btbridge-dircon --trainer C9:65:0D:ED:29:DE
-    btbridge-dircon --trainer C9:65:0D:ED:29:DE --hrm 38:F9:F5:3E:78:88
-    btbridge-dircon --trainer C9:65:0D:ED:29:DE --name "Tacx Neo 2T Bridge" --debug
+    wattbridge-dircon --trainer C9:65:0D:ED:29:DE
+    wattbridge-dircon --trainer C9:65:0D:ED:29:DE --hrm 38:F9:F5:3E:78:88
+    wattbridge-dircon --trainer C9:65:0D:ED:29:DE --name "WattBridge 07103" --debug
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from typing import Any
 from zeroconf import IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
-from btbridge.ble_hub import BleHub, TargetDeviceConfig
-from btbridge.dircon_protocol import (
+from wattbridge.ble_hub import BleHub, TargetDeviceConfig
+from wattbridge.dircon_protocol import (
     DIRCON_DEFAULT_PORT,
     DIRCON_MDNS_SERVICE_TYPE,
     DIRCON_VERSION,
@@ -58,6 +58,21 @@ def detect_lan_ipv4() -> str:
         sock.close()
 
 
+def default_broadcast_name(
+    trainer_mac: str,
+    *,
+    serial_number: str | None = None,
+    prefix: str = "WattBridge",
+) -> str:
+    """Build a trainer-agnostic, multi-trainer-safe broadcast name like 'WattBridge 29DE'."""
+    if serial_number and serial_number.strip():
+        suffix = serial_number.strip()[-5:]
+    else:
+        hex_only = "".join(ch for ch in trainer_mac.upper() if ch in "0123456789ABCDEF")
+        suffix = hex_only[-4:] if len(hex_only) >= 4 else (hex_only or "0001")
+    return f"{prefix} {suffix}"
+
+
 class DirConServer:
     """Async TCP + mDNS Wahoo Direct Connect server backed by a BleHub."""
 
@@ -65,9 +80,9 @@ class DirConServer:
         self,
         hub: BleHub,
         *,
-        device_name: str = "Tacx Neo 2T Bridge",
-        mac_address: str = "C9:65:0D:ED:29:DE",
-        serial_number: str = "07103",
+        device_name: str = "WattBridge",
+        mac_address: str = "00:00:00:00:00:01",
+        serial_number: str = "0001",
         bind_host: str = "0.0.0.0",
         advertise_ip: str | None = None,
         port: int = DIRCON_DEFAULT_PORT,
@@ -331,34 +346,34 @@ class DirConServer:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="btbridge-dircon",
+        prog="wattbridge-dircon",
         description="BLE-to-DirCon (_wahoo-fitness-tnp._tcp) bridge for Zwift on Apple TV.",
     )
     parser.add_argument(
         "--trainer",
-        default="C9:65:0D:ED:29:DE",
-        help="BLE MAC address of primary smart trainer (default: C9:65:0D:ED:29:DE / Tacx Neo 2T).",
+        required=True,
+        help="BLE MAC address of primary smart trainer (find via `wattbridge-scan scan`).",
     )
     parser.add_argument(
         "--hrm",
         default=None,
-        help="Optional BLE MAC address of Heart Rate Monitor (e.g. 38:F9:F5:3E:78:88 for Epix Pro).",
+        help="Optional BLE MAC address of Heart Rate Monitor.",
     )
     parser.add_argument(
         "--extra",
         action="append",
         default=[],
-        help="Optional additional BLE MAC address(es) to bridge (e.g. Tacx Alpine).",
+        help="Optional additional BLE MAC address(es) to bridge.",
     )
     parser.add_argument(
         "--name",
-        default="Tacx Neo 2T Bridge",
-        help="mDNS device name shown in Zwift (default: 'Tacx Neo 2T Bridge').",
+        default=None,
+        help="mDNS device name shown in Zwift (default: 'WattBridge <serial or last 4 MAC>').",
     )
     parser.add_argument(
         "--serial",
-        default="07103",
-        help="Serial number reported in mDNS TXT record (default: 07103).",
+        default=None,
+        help="Optional serial number reported in mDNS TXT (defaults to last 4 hex chars of trainer MAC).",
     )
     parser.add_argument(
         "--ip",
@@ -405,6 +420,12 @@ async def run_bridge(args: argparse.Namespace) -> None:
         if server_ref:
             await server_ref[0].refresh_mdns()
 
+    hex_only = "".join(ch for ch in args.trainer.upper() if ch in "0123456789ABCDEF")
+    serial_number = args.serial or (hex_only[-4:] if len(hex_only) >= 4 else "0001")
+    device_name = args.name or default_broadcast_name(
+        args.trainer, serial_number=args.serial
+    )
+
     hub = BleHub(
         targets,
         include_all_services=args.all_services,
@@ -412,23 +433,23 @@ async def run_bridge(args: argparse.Namespace) -> None:
     )
     server = DirConServer(
         hub,
-        device_name=args.name,
+        device_name=device_name,
         mac_address=args.trainer,
-        serial_number=args.serial,
+        serial_number=serial_number,
         advertise_ip=args.ip,
         port=args.port,
     )
     server.extra_mdns_uuids = list(args.extra_mdns_uuid)
     server_ref.append(server)
 
-    print(f"Starting btbridge DirCon prototype...")
+    print("Starting WattBridge DirCon server...")
     print(f"  Trainer MAC:   {args.trainer}")
     if args.hrm:
         print(f"  HRM MAC:       {args.hrm}")
     for extra_addr in args.extra:
         print(f"  Extra MAC:     {extra_addr}")
     print(f"  Advertise IP:  {server.advertise_ip}:{server.port}")
-    print(f"  mDNS Name:     {args.name}")
+    print(f"  mDNS Name:     {device_name}")
     print("Connecting to trainer via BLE...")
 
     await hub.start(wait_for_required_s=20.0)
@@ -455,7 +476,7 @@ def main(argv: list[str] | None = None) -> None:
         datefmt="%H:%M:%S",
     )
     if args.debug:
-        logging.getLogger("btbridge").setLevel(logging.DEBUG)
+        logging.getLogger("wattbridge").setLevel(logging.DEBUG)
     try:
         asyncio.run(run_bridge(args))
     except KeyboardInterrupt:

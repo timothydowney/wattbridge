@@ -1,4 +1,4 @@
-# Bluetooth / DirCon Bridging Research for Zwift on Apple TV
+# WattBridge — Bluetooth / DirCon Bridging Research for Zwift on Apple TV
 
 *Last updated: 2026-12-26*
 
@@ -161,10 +161,10 @@ Saved raw dumps:
 * **Over Native Apple TV BLE (2 of 2 slots):** Both Zwift Click v2 pods (`0x0A` & `0x0B`).
 
 ### Open-Source & Product Design Notes (Think Ahead)
-* **License:** MIT License (pending final project name selection).
+* **Project Name & License:** **WattBridge** (`https://github.com/timothydowney/wattbridge`), **MIT License**.
 * **Trainer-Agnostic Naming & Multi-Trainer Households:**
   * Avoid hardcoding trainer model names (e.g., `"Neo 2T"`) so older Wahoo KICKRs, Tacx, Elite, Saris, etc. work naturally.
-  * Default mDNS broadcast name: `<ProjectName> <ShortID>` (using the primary trainer's serial snippet or last 4 MAC hex characters, e.g., `FreeHub 07103` or `FreeHub 70A9`), with a user-editable custom name override in config/UI so multi-trainer pain caves can distinguish devices cleanly.
+  * Default mDNS broadcast name: `WattBridge <ShortID>` (using the primary trainer's serial snippet or last 4 MAC hex characters, e.g., `WattBridge 07103` or `WattBridge 70A9`), with a user-editable custom name override in config/UI so multi-trainer pain caves can distinguish devices cleanly.
   * Support multiple independent bridge instances on the same LAN (distinct TCP ports `36866+`, distinct mDNS names/MACs, strict MAC binding).
 * **Web UI Pairing & Troubleshooting Vision:**
   * Zwift-inspired tile layout: **Trainer**, **Heart Rate**, **Accessories**, plus a **DirCon Output / Apple TV Client** status panel.

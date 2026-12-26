@@ -12,8 +12,8 @@ from typing import Any, Callable, Awaitable
 
 from bleak import BleakClient, BleakScanner
 
-from btbridge.dircon_protocol import ble_properties_to_dircon
-from btbridge.scanner import normalize_uuid
+from wattbridge.dircon_protocol import ble_properties_to_dircon
+from wattbridge.scanner import normalize_uuid
 
 logger = logging.getLogger(__name__)
 
