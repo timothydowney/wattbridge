@@ -35,6 +35,8 @@ DEFAULT_ALLOWED_SERVICES: set[str] = {
     "0000fc82-0000-1000-8000-00805f9b34fb",  # Zwift Virtual Shifting (0xFC82)
     "00000001-19ca-4651-86e5-fa29dcdd09d1",  # Zwift Legacy Service
     "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",  # Tacx FE-C over BLE
+    "fe031000-17d0-470a-8798-4ad3e1c1f35b",  # Garmin/Tacx Alpine Steering & Control
+    "fe03a000-17d0-470a-8798-4ad3e1c1f35b",  # Garmin/Tacx Proprietary Trainer/Accessory
     "347b0001-7635-408b-8918-8ff3949ce592",  # Elite Sterzo Steering
 }
 

@@ -129,12 +129,27 @@ Saved raw dumps:
    * Confirmed advertising standard `Heart Rate Service (0x180D)` in scan #1 (when HR Broadcast is enabled). Full GATT dump pending next time HR broadcast is active.
 
 4. **Tacx Alpine (`Alpine 44255`, `DC:9D:7B:E2:CC:5D`)**
-   * Seen at `-89 dBm` advertising Garmin service `0xFE1F` and Mfg Data `Garmin (0x0087): 11d101dfac7cd1`.
-   * Still TODO: Inspect Alpine's GATT table when put into Zwift pairing mode (hold Auto button until blue LEDs flash) to determine its steering service UUID and test whether Zwift accepts it over DirCon.
+   * Full GATT dump captured in `docs/device-scans/gatt_inspect_20261226_125953.json`:
+     * **Device Info (`0x180A`):** Manufacturer `GARMIN`, Model `4561`, Serial `3514608863`, HW `0`, FW `7.11`.
+     * **BLE Advertisement:** Advertises 16-bit tag `0xFE1F` and Mfg Data `Garmin (0x0087): 11d101dfac7cd1`.
+     * **GATT Services:**
+       * `fe031000-17d0-470a-8798-4ad3e1c1f35b` (Garmin/Tacx Steering & Control: `fe031001` read, `fe031002/06/07/08` notify, `fe03100f` write/indicate)
+       * `fe03a000-17d0-470a-8798-4ad3e1c1f35b` (Garmin/Tacx Accessory Service: `fe03a001` read, `fe03a003` notify, `fe03a00f` write/indicate)
+       * `6a4e2800-667b-11e3-949a-0800200c9a66` (Garmin Connect Multi-Link)
 
-### Remaining Open Questions for Option B Prototype
-1. Does Zwift on Apple TV accept **Tacx FE-C (`6e40fec1-...`) + `0x1818` + `0x1816` + `0xFC82` + `0x180D`** directly over DirCon (`_wahoo-fitness-tnp._tcp`), OR does Zwift's DirCon client require **`0x1826` (FTMS)** in `ble-service-uuids` to appear under *Controllable*? (Easy to test live with `btbridge-dircon --debug`!)
-2. What exact GATT service does **Alpine 44255** expose in Zwift pairing mode, and will Zwift accept steering over DirCon?
+### Live Apple TV Test #1 Results (2026-12-26) — SUCCESS!
+* **Bridge:** `btbridge-dircon --trainer C9:65:0D:ED:29:DE` running on Windows (`192.168.50.124:36866`).
+* **Result:**
+  * Apple TV Zwift (`192.168.50.137`) discovered **`Tacx Neo 2T Bridge`** with the Wi-Fi/DirCon icon immediately—**no FTMS (`0x1826`) shim needed!**
+  * Zwift ran the full `0xFC82` `RideOn` handshake, subscribed to `0x2A5B` (CSC), `0x2A63` (Power), `00000002` & `00000004` (Zwift Virtual Shifting / Control), and streamed with **zero noticeable lag**.
+  * **Both Zwift Click v2 pods** paired directly to Apple TV and **Virtual Shifting worked**.
+  * Attempting to also pair **Alpine** via direct BLE triggered Apple TV's **2-device limit exceeded** error—confirming Click v2 consumes both of Apple TV's 2 BLE slots.
+* **Implementation Gotcha Fixed:** Wahoo's `_wahoo-fitness-tnp._tcp.local.` service type is 17 bytes (> RFC 6335's 15-byte limit); `zeroconf` requires `strict=False` on `async_register_service` (and unregister + re-register on TXT updates).
+
+### Next Experiments
+1. **Alpine Steering over DirCon:** Test exposing `Alpine 44255` (`fe031000-...`, `fe03a000-...`, `0x180A`, plus `FE1F` in mDNS TXT) via a second DirCon instance (port `36867`) or merged into the main DirCon server to see if Zwift on Apple TV discovers it under *Controls* over Wi-Fi.
+2. **Epix Pro Heart Rate (`0x180D`) over DirCon:** Test with watch HR broadcast enabled (`--hrm 38:F9:F5:3E:78:88`).
+3. **Backup for Steering/Controllers:** If Zwift ignores `fe031000` over DirCon, test whether Zwift accepts **Click v2 (`0xFC82`)** or **Elite Sterzo (`347b0001-...`)** over DirCon.
 
 ### Planned UX & Architecture Notes
 * **Lean prototype first:** CLI-only (`btbridge-dircon`) while validating Zwift Apple TV discovery, resistance control, and Virtual Shifting.

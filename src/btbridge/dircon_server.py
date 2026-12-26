@@ -84,6 +84,7 @@ class DirConServer:
         self._aiozc: AsyncZeroconf | None = None
         self._service_info: AsyncServiceInfo | None = None
         self._clients: set[asyncio.StreamWriter] = set()
+        self.extra_mdns_uuids: list[str] = []
 
     async def start(self) -> None:
         self._server = await asyncio.start_server(
@@ -124,7 +125,7 @@ class DirConServer:
         """Register or update the `_wahoo-fitness-tnp._tcp.local.` mDNS advertisement."""
         if self._aiozc is None:
             return
-        service_uuids = self.hub.get_service_uuids()
+        service_uuids = self.hub.get_service_uuids() + list(self.extra_mdns_uuids)
         txt = build_mdns_txt_properties(
             mac_address=self.mac_address,
             serial_number=self.serial_number,
@@ -140,18 +141,21 @@ class DirConServer:
             server=f"{safe_host}.local.",
         )
 
-        if self._service_info is None:
-            await self._aiozc.async_register_service(info)
-            logger.info(
-                "mDNS registered: %s at %s:%d TXT=%s",
-                info.name,
-                self.advertise_ip,
-                self.port,
-                txt,
-            )
-        else:
-            await self._aiozc.async_update_service(info)
-            logger.info("mDNS updated: TXT=%s", txt)
+        if self._service_info is not None:
+            # zeroconf's async_update_service enforces strict 15-byte service type length,
+            # so re-register with strict=False whenever TXT records change.
+            try:
+                await self._aiozc.async_unregister_service(self._service_info)
+            except Exception:
+                logger.debug("Ignoring mDNS unregister error during refresh", exc_info=True)
+        await self._aiozc.async_register_service(info, strict=False)
+        logger.info(
+            "mDNS registered: %s at %s:%d TXT=%s",
+            info.name,
+            self.advertise_ip,
+            self.port,
+            txt,
+        )
         self._service_info = info
 
     async def _handle_client(
@@ -368,6 +372,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"DirCon TCP port (default: {DIRCON_DEFAULT_PORT}).",
     )
     parser.add_argument(
+        "--extra-mdns-uuid",
+        action="append",
+        default=[],
+        help="Additional UUID(s) to include in mDNS ble-service-uuids TXT (e.g. FE1F for Alpine).",
+    )
+    parser.add_argument(
         "--all-services",
         action="store_true",
         help="Expose vendor-proprietary GATT services in addition to standard fitness/Zwift services.",
@@ -408,6 +418,7 @@ async def run_bridge(args: argparse.Namespace) -> None:
         advertise_ip=args.ip,
         port=args.port,
     )
+    server.extra_mdns_uuids = list(args.extra_mdns_uuid)
     server_ref.append(server)
 
     print(f"Starting btbridge DirCon prototype...")
@@ -439,10 +450,12 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     logging.basicConfig(
-        level=logging.DEBUG if args.debug else logging.INFO,
+        level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    if args.debug:
+        logging.getLogger("btbridge").setLevel(logging.DEBUG)
     try:
         asyncio.run(run_bridge(args))
     except KeyboardInterrupt:

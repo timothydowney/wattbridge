@@ -35,6 +35,9 @@ KNOWN_SERVICES: dict[str, str] = {
     "0000fe59-0000-1000-8000-00805f9b34fb": "Nordic Secure DFU (0xFE59)",
     "00000001-19ca-4651-86e5-fa29dcdd09d1": "Zwift Proprietary RC1 / Virtual Shifting",
     "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e": "Tacx FE-C over BLE",
+    "fe031000-17d0-470a-8798-4ad3e1c1f35b": "Garmin/Tacx Steering & Control Service",
+    "fe03a000-17d0-470a-8798-4ad3e1c1f35b": "Garmin/Tacx Accessory Service",
+    "6a4e2800-667b-11e3-949a-0800200c9a66": "Garmin Connect Multi-Link",
     "347b0001-7635-408b-8918-8ff3949ce592": "Elite Sterzo Steering Service",
     "a026ee01-0a7d-4ab3-97fa-f1500f9feb8b": "Wahoo Trainer Proprietary",
 }

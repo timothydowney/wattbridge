@@ -1,0 +1,417 @@
+{
+  "inspected_at": "2026-12-26T17:59:53.549982+00:00",
+  "devices": [
+    {
+      "address": "DC:9D:7B:E2:CC:5D",
+      "name": "",
+      "advertisement": null,
+      "inspected_at": "2026-12-26T17:59:48.814400+00:00",
+      "connected": true,
+      "error": null,
+      "services": [
+        {
+          "uuid": "00001800-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1800",
+          "label": "Generic Access (0x1800)",
+          "handle": 1,
+          "characteristics": [
+            {
+              "uuid": "00002a00-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A00",
+              "label": "0x2A00",
+              "handle": 2,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "416c70696e65203434323535",
+              "value_text": "Alpine 44255"
+            },
+            {
+              "uuid": "00002a01-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A01",
+              "label": "0x2A01",
+              "handle": 4,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002a04-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A04",
+              "label": "0x2A04",
+              "handle": 6,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "00002aa6-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2AA6",
+              "label": "0x2AA6",
+              "handle": 8,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            }
+          ]
+        },
+        {
+          "uuid": "00001801-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x1801",
+          "label": "Generic Attribute (0x1801)",
+          "handle": 10,
+          "characteristics": [
+            {
+              "uuid": "00002a05-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A05",
+              "label": "0x2A05",
+              "handle": 11,
+              "properties": [
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 13
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "6a4e2800-667b-11e3-949a-0800200c9a66",
+          "short_uuid": "6a4e2800-667b-11e3-949a-0800200c9a66",
+          "label": "6a4e2800-667b-11e3-949a-0800200c9a66",
+          "handle": 14,
+          "characteristics": [
+            {
+              "uuid": "6a4e2803-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2803-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2803-667b-11e3-949a-0800200c9a66",
+              "handle": 15,
+              "properties": [
+                "read",
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "6a4e2810-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2810-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2810-667b-11e3-949a-0800200c9a66",
+              "handle": 17,
+              "properties": [
+                "notify",
+                "read",
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 19
+                }
+              ]
+            },
+            {
+              "uuid": "6a4e2820-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2820-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2820-667b-11e3-949a-0800200c9a66",
+              "handle": 20,
+              "properties": [
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "6a4e2811-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2811-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2811-667b-11e3-949a-0800200c9a66",
+              "handle": 22,
+              "properties": [
+                "notify",
+                "read",
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 24
+                }
+              ]
+            },
+            {
+              "uuid": "6a4e2821-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2821-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2821-667b-11e3-949a-0800200c9a66",
+              "handle": 25,
+              "properties": [
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "6a4e2812-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2812-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2812-667b-11e3-949a-0800200c9a66",
+              "handle": 27,
+              "properties": [
+                "notify",
+                "read",
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 29
+                }
+              ]
+            },
+            {
+              "uuid": "6a4e2822-667b-11e3-949a-0800200c9a66",
+              "short_uuid": "6a4e2822-667b-11e3-949a-0800200c9a66",
+              "label": "6a4e2822-667b-11e3-949a-0800200c9a66",
+              "handle": 30,
+              "properties": [
+                "write-without-response",
+                "write"
+              ],
+              "descriptors": []
+            }
+          ]
+        },
+        {
+          "uuid": "0000180a-0000-1000-8000-00805f9b34fb",
+          "short_uuid": "0x180A",
+          "label": "Device Information (0x180A)",
+          "handle": 32,
+          "characteristics": [
+            {
+              "uuid": "00002a29-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A29",
+              "label": "Manufacturer Name String (0x2A29)",
+              "handle": 33,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "4741524d494e",
+              "value_text": "GARMIN"
+            },
+            {
+              "uuid": "00002a24-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A24",
+              "label": "Model Number String (0x2A24)",
+              "handle": 35,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "34353631",
+              "value_text": "4561"
+            },
+            {
+              "uuid": "00002a25-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A25",
+              "label": "Serial Number String (0x2A25)",
+              "handle": 37,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "33353134363038383633",
+              "value_text": "3514608863"
+            },
+            {
+              "uuid": "00002a27-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A27",
+              "label": "Hardware Revision String (0x2A27)",
+              "handle": 39,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "30",
+              "value_text": "0"
+            },
+            {
+              "uuid": "00002a26-0000-1000-8000-00805f9b34fb",
+              "short_uuid": "0x2A26",
+              "label": "Firmware Revision String (0x2A26)",
+              "handle": 41,
+              "properties": [
+                "read"
+              ],
+              "descriptors": [],
+              "value_hex": "372e3131",
+              "value_text": "7.11"
+            }
+          ]
+        },
+        {
+          "uuid": "fe03a000-17d0-470a-8798-4ad3e1c1f35b",
+          "short_uuid": "fe03a000-17d0-470a-8798-4ad3e1c1f35b",
+          "label": "fe03a000-17d0-470a-8798-4ad3e1c1f35b",
+          "handle": 43,
+          "characteristics": [
+            {
+              "uuid": "fe03a001-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe03a001-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe03a001-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 44,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "fe03a003-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe03a003-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe03a003-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 46,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 48
+                }
+              ]
+            },
+            {
+              "uuid": "fe03a00f-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe03a00f-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe03a00f-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 49,
+              "properties": [
+                "write",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 51
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "uuid": "fe031000-17d0-470a-8798-4ad3e1c1f35b",
+          "short_uuid": "fe031000-17d0-470a-8798-4ad3e1c1f35b",
+          "label": "fe031000-17d0-470a-8798-4ad3e1c1f35b",
+          "handle": 52,
+          "characteristics": [
+            {
+              "uuid": "fe031001-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe031001-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe031001-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 53,
+              "properties": [
+                "read"
+              ],
+              "descriptors": []
+            },
+            {
+              "uuid": "fe031002-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe031002-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe031002-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 55,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 57
+                }
+              ]
+            },
+            {
+              "uuid": "fe031006-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe031006-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe031006-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 58,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 60
+                }
+              ]
+            },
+            {
+              "uuid": "fe031007-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe031007-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe031007-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 61,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 63
+                }
+              ]
+            },
+            {
+              "uuid": "fe031008-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe031008-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe031008-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 64,
+              "properties": [
+                "notify"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 66
+                }
+              ]
+            },
+            {
+              "uuid": "fe03100f-17d0-470a-8798-4ad3e1c1f35b",
+              "short_uuid": "fe03100f-17d0-470a-8798-4ad3e1c1f35b",
+              "label": "fe03100f-17d0-470a-8798-4ad3e1c1f35b",
+              "handle": 67,
+              "properties": [
+                "write",
+                "indicate"
+              ],
+              "descriptors": [
+                {
+                  "uuid": "00002902-0000-1000-8000-00805f9b34fb",
+                  "short_uuid": "0x2902",
+                  "handle": 69
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
