@@ -50,6 +50,20 @@ function renderRssi(rssi, bars, label) {
   `;
 }
 
+function renderBattery(level) {
+  if (level == null) return "";
+  const pct = Math.max(0, Math.min(100, Math.round(Number(level))));
+  const cls = pct < 20 ? "bat-low" : pct <= 40 ? "bat-mid" : "bat-high";
+  return `
+    <span class="battery-widget ${cls}" title="Battery ${pct}%">
+      <span class="battery-icon" aria-hidden="true">
+        <span class="battery-fill" style="width:${pct}%"></span>
+      </span>
+      <span>${pct}%</span>
+    </span>
+  `;
+}
+
 function statusBadgeClass(status) {
   if (status === "connected") return "badge-ok";
   if (status === "connecting" || status === "searching") return "badge-warn";
@@ -146,7 +160,10 @@ function renderTrainerTile(status) {
         <div class="dev-name">${esc(dev.name || cfg.name || "Smart Trainer")}</div>
         <div class="dev-mac">${esc(dev.address || cfg.address)}</div>
       </div>
-      ${renderRssi(dev.rssi, dev.signal_bars, dev.signal_label)}
+      <div class="dev-meta-widgets">
+        ${renderBattery(dev.battery_level)}
+        ${renderRssi(dev.rssi, dev.signal_bars, dev.signal_label)}
+      </div>
     </div>
     <div class="metrics-row">
       <div class="metric-box">
@@ -205,7 +222,10 @@ function renderHrmTile(status) {
         <div class="dev-name">${esc(dev.name || cfg.name || "Heart Rate Monitor")}</div>
         <div class="dev-mac">${esc(dev.address || cfg.address)}</div>
       </div>
-      ${renderRssi(dev.rssi, dev.signal_bars, dev.signal_label)}
+      <div class="dev-meta-widgets">
+        ${renderBattery(dev.battery_level)}
+        ${renderRssi(dev.rssi, dev.signal_bars, dev.signal_label)}
+      </div>
     </div>
     <div class="metrics-row">
       <div class="metric-box">
@@ -295,6 +315,7 @@ function renderExtrasTile(status) {
             <div class="dev-mac">${esc(cfg.address)} · <span class="${statusBadgeClass(st)}">${esc(st)}</span></div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
+            ${renderBattery(dev?.battery_level)}
             ${renderRssi(dev?.rssi ?? cfg.last_rssi, dev?.signal_bars ?? 0, dev?.signal_label ?? "")}
             <button class="btn btn-danger-ghost btn-sm" type="button" data-remove-extra="${esc(cfg.address)}">Remove</button>
           </div>

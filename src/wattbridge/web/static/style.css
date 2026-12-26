@@ -407,6 +407,56 @@ code {
 .signal-bars.bars-2 span:nth-child(-n+2) { background: var(--warn); }
 .signal-bars.bars-1 span:nth-child(1) { background: var(--err); }
 
+.dev-meta-widgets {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.battery-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.battery-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 22px;
+  height: 11px;
+  padding: 1.5px;
+  border: 1.5px solid currentColor;
+  border-radius: 2.5px;
+}
+
+.battery-icon::after {
+  content: "";
+  position: absolute;
+  right: -3.5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 5px;
+  border-radius: 0 1px 1px 0;
+  background: currentColor;
+}
+
+.battery-fill {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.battery-widget.bat-high { color: var(--ok); }
+.battery-widget.bat-mid { color: var(--warn); }
+.battery-widget.bat-low { color: var(--err); }
+
 .kv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
