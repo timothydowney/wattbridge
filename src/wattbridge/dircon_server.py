@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from zeroconf import IPVersion
+from zeroconf import InterfaceChoice, IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
 from wattbridge.ble_hub import BleHub, TargetDeviceConfig
@@ -134,7 +134,14 @@ class DirConServer:
         )
         logger.info("DirCon TCP server listening on %s:%d", self.bind_host, self.port)
 
-        self._aiozc = AsyncZeroconf(ip_version=IPVersion.V4Only)
+        # Bind mDNS explicitly to the chosen LAN IPv4 interface so Windows doesn't
+        # misroute multicast onto loopback or WSL/Hyper-V virtual adapters.
+        interfaces: list[str] | InterfaceChoice = (
+            [self.advertise_ip]
+            if self.advertise_ip and self.advertise_ip != "127.0.0.1"
+            else InterfaceChoice.Default
+        )
+        self._aiozc = AsyncZeroconf(interfaces=interfaces, ip_version=IPVersion.V4Only)
         await self.refresh_mdns()
 
     async def stop(self) -> None:
@@ -223,6 +230,19 @@ class DirConServer:
             if self._aiozc is None:
                 return
             service_uuids = self.hub.get_service_uuids() + list(self.extra_mdns_uuids)
+            if not service_uuids:
+                # Don't advertise an empty ble-service-uuids TXT record — Zwift can cache
+                # an empty bridge and ignore it until restarted.
+                if self._service_info is not None:
+                    try:
+                        await self._aiozc.async_unregister_service(self._service_info)
+                    except Exception:
+                        logger.debug("Ignoring mDNS unregister error when services empty", exc_info=True)
+                    self._service_info = None
+                self._last_mdns_txt = {}
+                logger.info("DirCon mDNS paused (waiting for upstream BLE services)")
+                return
+
             txt = build_mdns_txt_properties(
                 mac_address=self.mac_address,
                 serial_number=self.serial_number,

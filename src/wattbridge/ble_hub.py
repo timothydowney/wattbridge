@@ -49,12 +49,20 @@ DEFAULT_ALLOWED_SERVICES: set[str] = {
 BATTERY_SERVICE_UUID = "0000180f-0000-1000-8000-00805f9b34fb"
 BATTERY_LEVEL_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 HEART_RATE_MEASUREMENT_CHAR_UUID = "00002a37-0000-1000-8000-00805f9b34fb"
+CSC_MEASUREMENT_CHAR_UUID = "00002a5b-0000-1000-8000-00805f9b34fb"
+CYCLING_POWER_MEASUREMENT_CHAR_UUID = "00002a63-0000-1000-8000-00805f9b34fb"
+FTMS_INDOOR_BIKE_CHAR_UUID = "00002ad2-0000-1000-8000-00805f9b34fb"
 
-# Characteristics to subscribe to immediately upon BLE connect, even before a
-# DirCon client (Zwift) connects. Garmin watches (e.g. Epix Pro) drop idle BLE
-# HR connections after ~60s and stop BLE advertising if no central enables 0x2A37.
+# Read-only telemetry characteristics to subscribe to immediately upon BLE connect,
+# even before a DirCon client (Zwift) connects:
+# - Keeps Garmin watches (e.g. Epix Pro) from dropping idle BLE HR links after ~60s.
+# - Populates live Watts, RPM, and BPM in the WattBridge Web UI right away.
+# Control/handshake characteristics (e.g. 0xFC82, Tacx FE-C) remain strictly driven by Zwift.
 KEEP_ALIVE_NOTIFY_CHARS: set[str] = {
     HEART_RATE_MEASUREMENT_CHAR_UUID,
+    CSC_MEASUREMENT_CHAR_UUID,
+    CYCLING_POWER_MEASUREMENT_CHAR_UUID,
+    FTMS_INDOOR_BIKE_CHAR_UUID,
 }
 
 NotificationCallback = Callable[[str, bytes], Awaitable[None] | None]

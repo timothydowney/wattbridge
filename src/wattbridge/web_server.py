@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from aiohttp import WSMsgType, web
-from zeroconf import IPVersion
+from zeroconf import InterfaceChoice, IPVersion
 from zeroconf.asyncio import AsyncServiceInfo, AsyncZeroconf
 
 from wattbridge import __version__
@@ -228,6 +228,7 @@ class WattBridgeWebApp:
         self._ws_clients: set[web.WebSocketResponse] = set()
         self._ws_broadcast_task: asyncio.Task[None] | None = None
         self._http_aiozc: AsyncZeroconf | None = None
+        self._owns_http_aiozc = False
         self._http_mdns_info: AsyncServiceInfo | None = None
 
         if hub is not None:
@@ -288,7 +289,17 @@ class WattBridgeWebApp:
         if not self.enable_http_mdns:
             return
         lan_ip = self.dircon.advertise_ip or detect_lan_ipv4()
-        self._http_aiozc = AsyncZeroconf(ip_version=IPVersion.V4Only)
+        # Share DirConServer's AsyncZeroconf instance when available so only one UDP 5353
+        # listener runs in this process (avoids Windows multicast socket contention).
+        if self.dircon._aiozc is not None:
+            self._http_aiozc = self.dircon._aiozc
+            self._owns_http_aiozc = False
+        else:
+            interfaces: list[str] | InterfaceChoice = (
+                [lan_ip] if lan_ip and lan_ip != "127.0.0.1" else InterfaceChoice.Default
+            )
+            self._http_aiozc = AsyncZeroconf(interfaces=interfaces, ip_version=IPVersion.V4Only)
+            self._owns_http_aiozc = True
         await self._register_http_mdns(lan_ip)
 
     async def _register_http_mdns(self, lan_ip: str) -> None:
@@ -324,8 +335,10 @@ class WattBridgeWebApp:
                     await self._http_aiozc.async_unregister_service(self._http_mdns_info)
                 except Exception:
                     pass
-            await self._http_aiozc.async_close()
+            if self._owns_http_aiozc:
+                await self._http_aiozc.async_close()
             self._http_aiozc = None
+            self._owns_http_aiozc = False
             self._http_mdns_info = None
 
     async def broadcast_status(self) -> None:
