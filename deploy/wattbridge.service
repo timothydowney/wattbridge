@@ -1,0 +1,17 @@
+[Unit]
+Description=WattBridge BLE-to-DirCon Indoor Cycling Bridge & Web UI
+After=network-online.target bluetooth.target avahi-daemon.service
+Wants=network-online.target bluetooth.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=bluetooth
+WorkingDirectory=/etc/wattbridge
+ExecStart=/opt/wattbridge/.venv/bin/wattbridge --config /etc/wattbridge/wattbridge.json --mdns-host __MDNS_HOST__ --no-http-mdns
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

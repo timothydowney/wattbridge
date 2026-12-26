@@ -109,12 +109,14 @@ class BleHub:
         *,
         include_all_services: bool = False,
         reconnect_interval_s: float = 5.0,
+        max_idle_backoff_s: float = 15.0,
         connect_timeout_s: float = 15.0,
         on_gatt_changed: Callable[[], Awaitable[None] | None] | None = None,
     ) -> None:
         self.targets = list(targets)
         self.include_all_services = include_all_services
         self.reconnect_interval_s = reconnect_interval_s
+        self.max_idle_backoff_s = max(reconnect_interval_s, max_idle_backoff_s)
         self.connect_timeout_s = connect_timeout_s
         self._on_gatt_changed = on_gatt_changed
         self.telemetry = TelemetryTracker()
@@ -436,16 +438,37 @@ class BleHub:
             if asyncio.iscoroutine(res):
                 loop.create_task(res)
 
+    def _prune_adv_cache(self, now: float) -> None:
+        """Evict expired BLE advertisements so 24/7 operation stays bounded in memory."""
+        cutoff = now - self._adv_cache_ttl_s
+        expired = [addr for addr, entry in self._adv_cache.items() if entry[3] < cutoff]
+        for addr in expired:
+            self._adv_cache.pop(addr, None)
+
     async def _discover_device(self, dev: UpstreamDeviceState) -> tuple[BLEDevice | None, str | None]:
         """Find a fresh BLEDevice handle (updating RSSI & name) before connecting."""
         target_addr = (dev.config.address or "").lower()
         target_name = (dev.config.name_contains or "").lower()
         now = time.monotonic()
+        self._prune_adv_cache(now)
 
         # Check fresh advertisement cache first (e.g., populated by another device's scan).
         if target_addr and target_addr in self._adv_cache:
-            ble_dev, rssi, name, seen_at = self._adv_cache[target_addr]
-            if (now - seen_at) <= self._adv_cache_ttl_s:
+            ble_dev, rssi, name, _seen_at = self._adv_cache[target_addr]
+            dev.resolved_address = ble_dev.address
+            if name:
+                dev.resolved_name = name
+            if rssi is not None:
+                dev.rssi = rssi
+                dev.rssi_updated_at = datetime.now(timezone.utc).isoformat()
+            return ble_dev, ble_dev.address
+
+        async with self.ble_op_lock:
+            # Re-check cache after acquiring lock in case a concurrent scan just populated it.
+            now = time.monotonic()
+            self._prune_adv_cache(now)
+            if target_addr and target_addr in self._adv_cache:
+                ble_dev, rssi, name, _seen_at = self._adv_cache[target_addr]
                 dev.resolved_address = ble_dev.address
                 if name:
                     dev.resolved_name = name
@@ -454,25 +477,15 @@ class BleHub:
                     dev.rssi_updated_at = datetime.now(timezone.utc).isoformat()
                 return ble_dev, ble_dev.address
 
-        async with self.ble_op_lock:
-            # Re-check cache after acquiring lock in case a concurrent scan just populated it.
-            now = time.monotonic()
-            if target_addr and target_addr in self._adv_cache:
-                ble_dev, rssi, name, seen_at = self._adv_cache[target_addr]
-                if (now - seen_at) <= self._adv_cache_ttl_s:
-                    dev.resolved_address = ble_dev.address
-                    if name:
-                        dev.resolved_name = name
-                    if rssi is not None:
-                        dev.rssi = rssi
-                        dev.rssi_updated_at = datetime.now(timezone.utc).isoformat()
-                    return ble_dev, ble_dev.address
-
-            found = await BleakScanner.discover(timeout=5.0, return_adv=True)
+            found = await asyncio.wait_for(
+                BleakScanner.discover(timeout=5.0, return_adv=True),
+                timeout=12.0,
+            )
             seen_ts = time.monotonic()
             now_iso = datetime.now(timezone.utc).isoformat()
             matched: tuple[BLEDevice, str] | None = None
 
+            self._prune_adv_cache(seen_ts)
             for address, (ble_dev, adv) in found.items():
                 name = adv.local_name or ble_dev.name or ""
                 addr_l = address.lower()
@@ -504,6 +517,7 @@ class BleHub:
         return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
 
     async def _device_loop(self, dev: UpstreamDeviceState) -> None:
+        idle_misses = 0
         while self._running:
             disconnected_event = asyncio.Event()
             dev.reconnect_event = disconnected_event
@@ -511,16 +525,24 @@ class BleHub:
                 dev.status = "searching"
                 ble_dev, addr = await self._discover_device(dev)
                 if ble_dev is None or not addr:
-                    # Stay cleanly in searching state while watch/trainer is asleep.
+                    # Gentle adaptive backoff while watch/trainer is asleep (e.g. 5s -> 10s -> 15s cap).
+                    idle_misses += 1
+                    wait_s = min(self.reconnect_interval_s * idle_misses, self.max_idle_backoff_s)
                     logger.debug(
                         "[%s] Device %s not advertising yet; retrying in %.1fs",
                         dev.device_id,
                         dev.config.address or dev.config.name_contains,
-                        self.reconnect_interval_s,
+                        wait_s,
                     )
-                    await asyncio.sleep(self.reconnect_interval_s)
+                    # Wake immediately if user clicks Reconnect in Web UI.
+                    try:
+                        await asyncio.wait_for(disconnected_event.wait(), timeout=wait_s)
+                        idle_misses = 0
+                    except asyncio.TimeoutError:
+                        pass
                     continue
 
+                idle_misses = 0
                 dev.status = "connecting"
                 dev.resolved_address = addr
                 logger.info("[%s] Connecting to BLE %s...", dev.device_id, addr)
