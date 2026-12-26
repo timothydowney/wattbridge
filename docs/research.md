@@ -179,6 +179,10 @@ Saved raw dumps:
    * *Why it's compelling:* Would deliver real Alpine handlebar steering + all Click v2 buttons simultaneously inside Zwift while consuming only **1** Apple TV BLE slot (or potentially 0 if a DirCon control path works).
 2. **Sterzo / KICKR Bike Virtual Steering Service over DirCon:**
    * Test whether returning `347b0001-...` (Elite Sterzo) or `a026ee0d-...` (Wahoo KICKR Bike) inside the TCP `0x01 Discover Services` response (not just mDNS TXT) surfaces steering in Zwift's *Controls* tile over DirCon.
+3. **Zone Lighting Transition Smoothness (Meross & Future Backends):**
+   * **Verified Live (2026-12-26):** Meross `MSL320CPR` accepts direct local LAN HTTP POSTs at `http://<ip>/config` (`Appliance.System.All`, `Appliance.Control.Light`, `Appliance.Control.ToggleX`) signed with MD5 using the account's local signing `key` (fetched once via `v1/Auth/signIn`, then 100% local LAN with ARP + `/24` UUID/MAC IP auto-rediscovery).
+   * **Observed Behavior:** Heart rate zones feel noticeably smoother than power zones; rapid power fluctuations highlight the strip's hardware transition responsiveness.
+   * **Future Pass Ideas:** Configurable power averaging window (e.g., 5s–10s), zone boundary hysteresis (dwell time / ±% deadband before switching zones), and testing additional local lighting backends (e.g., WLED / Hue) that support smooth software crossfades.
 
 ### Planned UX & Architecture Notes
 * **Lean prototype first:** CLI-only (`btbridge-dircon`) while validating Zwift Apple TV discovery, resistance control, and Virtual Shifting.
