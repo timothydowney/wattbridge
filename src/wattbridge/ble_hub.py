@@ -712,7 +712,14 @@ class BleHub:
                 dev.services = []
                 if self._running:
                     dev.status = "searching"
-                    await self._rebuild_gatt_table()
+                    try:
+                        await self._rebuild_gatt_table()
+                    except Exception as exc:
+                        logger.warning(
+                            "[%s] Error rebuilding GATT table on cleanup: %s",
+                            dev.device_id,
+                            self._format_exc(exc),
+                        )
                     await asyncio.sleep(self.reconnect_interval_s)
                 else:
                     dev.status = "disconnected"
@@ -763,6 +770,9 @@ class BleHub:
             self._char_to_device = new_chars
 
         if changed and self._on_gatt_changed is not None:
-            res = self._on_gatt_changed()
-            if asyncio.iscoroutine(res):
-                await res
+            try:
+                res = self._on_gatt_changed()
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception as exc:
+                logger.warning("on_gatt_changed callback failed: %s", self._format_exc(exc))

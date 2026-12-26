@@ -121,6 +121,7 @@ class DirConServer:
         self._server: asyncio.AbstractServer | None = None
         self._aiozc: AsyncZeroconf | None = None
         self._service_info: AsyncServiceInfo | None = None
+        self._mdns_lock = asyncio.Lock()
         self._clients: dict[asyncio.StreamWriter, DirConClientStats] = {}
         self.extra_mdns_uuids: list[str] = []
         self._last_mdns_txt: dict[str, str] = {}
@@ -218,44 +219,52 @@ class DirConServer:
 
     async def refresh_mdns(self) -> None:
         """Register or update the `_wahoo-fitness-tnp._tcp.local.` mDNS advertisement."""
-        if self._aiozc is None:
-            return
-        service_uuids = self.hub.get_service_uuids() + list(self.extra_mdns_uuids)
-        txt = build_mdns_txt_properties(
-            mac_address=self.mac_address,
-            serial_number=self.serial_number,
-            service_uuids=service_uuids,
-        )
-        safe_host = "".join(
-            ch if (ch.isalnum() or ch == "-") else "-"
-            for ch in self.device_name.lower()
-        ).strip("-") or "wattbridge"
-        info = AsyncServiceInfo(
-            type_=DIRCON_MDNS_SERVICE_TYPE,
-            name=f"{self.device_name}.{DIRCON_MDNS_SERVICE_TYPE}",
-            addresses=[socket.inet_aton(self.advertise_ip)],
-            port=self.port,
-            properties=txt,
-            server=f"{safe_host}.local.",
-        )
+        async with self._mdns_lock:
+            if self._aiozc is None:
+                return
+            service_uuids = self.hub.get_service_uuids() + list(self.extra_mdns_uuids)
+            txt = build_mdns_txt_properties(
+                mac_address=self.mac_address,
+                serial_number=self.serial_number,
+                service_uuids=service_uuids,
+            )
+            safe_host = "".join(
+                ch if (ch.isalnum() or ch == "-") else "-"
+                for ch in self.device_name.lower()
+            ).strip("-") or "wattbridge"
+            info = AsyncServiceInfo(
+                type_=DIRCON_MDNS_SERVICE_TYPE,
+                name=f"{self.device_name}.{DIRCON_MDNS_SERVICE_TYPE}",
+                addresses=[socket.inet_aton(self.advertise_ip)],
+                port=self.port,
+                properties=txt,
+                server=f"{safe_host}.local.",
+            )
 
-        if self._service_info is not None:
-            # zeroconf's async_update_service enforces strict 15-byte service type length,
-            # so re-register with strict=False whenever TXT records change.
-            try:
-                await self._aiozc.async_unregister_service(self._service_info)
-            except Exception:
-                logger.debug("Ignoring mDNS unregister error during refresh", exc_info=True)
-        await self._aiozc.async_register_service(info, strict=False)
-        self._last_mdns_txt = dict(txt)
-        logger.info(
-            "mDNS registered: %s at %s:%d TXT=%s",
-            info.name,
-            self.advertise_ip,
-            self.port,
-            txt,
-        )
-        self._service_info = info
+            if self._service_info is not None:
+                # zeroconf's async_update_service enforces strict 15-byte service type length,
+                # so re-register with strict=False whenever TXT records change.
+                try:
+                    await self._aiozc.async_unregister_service(self._service_info)
+                except Exception:
+                    logger.debug("Ignoring mDNS unregister error during refresh", exc_info=True)
+            # cooperating_responders=True avoids NonUniqueNameException when rapidly
+            # re-registering our own service name while zeroconf's cache still holds our
+            # previous advertisement/goodbye record.
+            await self._aiozc.async_register_service(
+                info,
+                cooperating_responders=True,
+                strict=False,
+            )
+            self._last_mdns_txt = dict(txt)
+            logger.info(
+                "mDNS registered: %s at %s:%d TXT=%s",
+                info.name,
+                self.advertise_ip,
+                self.port,
+                txt,
+            )
+            self._service_info = info
 
     async def _handle_client(
         self,

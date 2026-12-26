@@ -224,6 +224,7 @@ class WattBridgeWebApp:
         self.enable_http_mdns = enable_http_mdns
 
         self._scan_lock = asyncio.Lock()
+        self._http_mdns_lock = asyncio.Lock()
         self._ws_clients: set[web.WebSocketResponse] = set()
         self._ws_broadcast_task: asyncio.Task[None] | None = None
         self._http_aiozc: AsyncZeroconf | None = None
@@ -291,25 +292,30 @@ class WattBridgeWebApp:
         await self._register_http_mdns(lan_ip)
 
     async def _register_http_mdns(self, lan_ip: str) -> None:
-        if self._http_aiozc is None:
-            return
-        if self._http_mdns_info is not None:
-            try:
-                await self._http_aiozc.async_unregister_service(self._http_mdns_info)
-            except Exception:
-                logger.debug("Ignoring HTTP mDNS unregister error", exc_info=True)
-        host_label = self.config.mdns_host or "wattbridge"
-        info = AsyncServiceInfo(
-            type_=HTTP_MDNS_SERVICE_TYPE,
-            name=f"{self.config.effective_broadcast_name()}.{HTTP_MDNS_SERVICE_TYPE}",
-            addresses=[socket.inet_aton(lan_ip)],
-            port=self.config.web_port,
-            properties={"path": "/", "app": "wattbridge"},
-            server=f"{host_label}.local.",
-        )
-        await self._http_aiozc.async_register_service(info, allow_name_change=True)
-        self._http_mdns_info = info
-        logger.info("Web UI mDNS registered: http://%s.local:%d -> %s", host_label, self.config.web_port, lan_ip)
+        async with self._http_mdns_lock:
+            if self._http_aiozc is None:
+                return
+            if self._http_mdns_info is not None:
+                try:
+                    await self._http_aiozc.async_unregister_service(self._http_mdns_info)
+                except Exception:
+                    logger.debug("Ignoring HTTP mDNS unregister error", exc_info=True)
+            host_label = self.config.mdns_host or "wattbridge"
+            info = AsyncServiceInfo(
+                type_=HTTP_MDNS_SERVICE_TYPE,
+                name=f"{self.config.effective_broadcast_name()}.{HTTP_MDNS_SERVICE_TYPE}",
+                addresses=[socket.inet_aton(lan_ip)],
+                port=self.config.web_port,
+                properties={"path": "/", "app": "wattbridge"},
+                server=f"{host_label}.local.",
+            )
+            await self._http_aiozc.async_register_service(
+                info,
+                allow_name_change=True,
+                cooperating_responders=True,
+            )
+            self._http_mdns_info = info
+            logger.info("Web UI mDNS registered: http://%s.local:%d -> %s", host_label, self.config.web_port, lan_ip)
 
     async def stop_http_mdns(self) -> None:
         if self._http_aiozc is not None:
@@ -576,7 +582,21 @@ class WattBridgeWebApp:
         return ws
 
     def create_web_app(self) -> web.Application:
-        app = web.Application()
+        @web.middleware
+        async def _api_json_errors(request: web.Request, handler: Any) -> web.StreamResponse:
+            try:
+                return await handler(request)
+            except web.HTTPException:
+                raise
+            except Exception as exc:
+                if request.path.startswith("/api/"):
+                    logger.exception("Unhandled API error on %s %s", request.method, request.path)
+                    msg = str(exc).strip()
+                    err = f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
+                    return web.json_response({"error": err}, status=500)
+                raise
+
+        app = web.Application(middlewares=[_api_json_errors])
         app.router.add_get("/", self.handle_index)
         app.router.add_get("/favicon.ico", self.handle_favicon)
         app.router.add_static("/static", STATIC_DIR, show_index=False)
