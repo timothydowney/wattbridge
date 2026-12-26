@@ -46,7 +46,20 @@ DEFAULT_ALLOWED_SERVICES: set[str] = {
     "347b0001-7635-408b-8918-8ff3949ce592",  # Elite Sterzo Steering
 }
 
+BATTERY_SERVICE_UUID = "0000180f-0000-1000-8000-00805f9b34fb"
+BATTERY_LEVEL_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
+
 NotificationCallback = Callable[[str, bytes], Awaitable[None] | None]
+
+
+def parse_battery_level(data: bytes | bytearray) -> int | None:
+    """Parse standard Bluetooth SIG Battery Level (0x2A19) uint8 percentage (0-100)."""
+    if not data:
+        return None
+    level = int(data[0])
+    if 0 <= level <= 100:
+        return level
+    return None
 
 
 @dataclass(frozen=True)
@@ -85,6 +98,8 @@ class UpstreamDeviceState:
     resolved_name: str = ""
     rssi: int | None = None
     rssi_updated_at: str | None = None
+    battery_level: int | None = None
+    battery_updated_at: str | None = None
     status: str = "disconnected"  # disconnected | searching | connecting | connected
     last_error: str | None = None
     connected_at: str | None = None
@@ -111,6 +126,7 @@ class BleHub:
         reconnect_interval_s: float = 5.0,
         max_idle_backoff_s: float = 15.0,
         connect_timeout_s: float = 15.0,
+        battery_poll_interval_s: float = 300.0,
         on_gatt_changed: Callable[[], Awaitable[None] | None] | None = None,
     ) -> None:
         self.targets = list(targets)
@@ -118,6 +134,7 @@ class BleHub:
         self.reconnect_interval_s = reconnect_interval_s
         self.max_idle_backoff_s = max(reconnect_interval_s, max_idle_backoff_s)
         self.connect_timeout_s = connect_timeout_s
+        self.battery_poll_interval_s = battery_poll_interval_s
         self._on_gatt_changed = on_gatt_changed
         self.telemetry = TelemetryTracker()
 
@@ -315,6 +332,8 @@ class BleHub:
                     "status": d.status,
                     "rssi": d.rssi,
                     "rssi_updated_at": d.rssi_updated_at,
+                    "battery_level": d.battery_level,
+                    "battery_updated_at": d.battery_updated_at,
                     "connected_at": d.connected_at,
                     "uptime_s": uptime_s,
                     "reconnect_count": d.reconnect_count,
@@ -350,7 +369,10 @@ class BleHub:
         if dev.client is None or not dev.client.is_connected:
             raise ConnectionError(f"Upstream device {dev.device_id} not connected")
         raw = await dev.client.read_gatt_char(cu)
-        return bytes(raw)
+        payload = bytes(raw)
+        if cu == BATTERY_LEVEL_CHAR_UUID:
+            self._update_device_battery(dev, payload)
+        return payload
 
     async def write_characteristic(self, char_uuid: str, data: bytes) -> None:
         cu = normalize_uuid(char_uuid)
@@ -414,6 +436,8 @@ class BleHub:
                 dev.notifications_forwarded += 1
                 dev.last_notification_monotonic = now
                 dev.recent_notify_times.append(now)
+                if char_uuid == BATTERY_LEVEL_CHAR_UUID:
+                    self._update_device_battery(dev, payload)
                 self.telemetry.ingest_notification(char_uuid, payload, now=now)
                 self._dispatch_notification(char_uuid, payload)
 
@@ -437,6 +461,42 @@ class BleHub:
             res = cb(char_uuid, payload)
             if asyncio.iscoroutine(res):
                 loop.create_task(res)
+
+    def _update_device_battery(self, dev: UpstreamDeviceState, payload: bytes | bytearray) -> int | None:
+        """Update cached battery percentage on a device from a raw 0x2A19 payload."""
+        level = parse_battery_level(payload)
+        if level is not None:
+            dev.battery_level = level
+            dev.battery_updated_at = datetime.now(timezone.utc).isoformat()
+        return level
+
+    @staticmethod
+    def _find_readable_battery_char(client: BleakClient) -> Any | None:
+        """Return the readable 0x2A19 characteristic on this client if present."""
+        for svc in client.services:
+            if normalize_uuid(svc.uuid) != BATTERY_SERVICE_UUID:
+                continue
+            for ch in svc.characteristics:
+                if normalize_uuid(ch.uuid) == BATTERY_LEVEL_CHAR_UUID and "read" in ch.properties:
+                    return ch
+        return None
+
+    async def _read_device_battery(self, dev: UpstreamDeviceState) -> int | None:
+        """Read standard BLE Battery Level (0x2A19) directly from an upstream device if supported."""
+        if dev.client is None or not dev.client.is_connected:
+            return None
+        char = self._find_readable_battery_char(dev.client)
+        if char is None:
+            return None
+        try:
+            raw = await dev.client.read_gatt_char(char)
+            level = self._update_device_battery(dev, bytes(raw))
+            if level is not None:
+                logger.debug("[%s] Battery level: %d%%", dev.device_id, level)
+            return level
+        except Exception as exc:
+            logger.debug("[%s] Failed to read battery level: %s", dev.device_id, self._format_exc(exc))
+            return None
 
     def _prune_adv_cache(self, now: float) -> None:
         """Evict expired BLE advertisements so 24/7 operation stays bounded in memory."""
@@ -589,6 +649,9 @@ class BleHub:
                         pass
 
                 await self._rebuild_gatt_table()
+                has_battery_char = self._find_readable_battery_char(client) is not None
+                if has_battery_char:
+                    await self._read_device_battery(dev)
                 logger.info(
                     "[%s] Connected to %s; proxying %d service(s): %s",
                     dev.device_id,
@@ -612,8 +675,20 @@ class BleHub:
                                     self._format_exc(exc),
                                 )
 
-                # Stay connected until disconnect or manual reconnect trigger.
-                await disconnected_event.wait()
+                # Stay connected until disconnect or manual reconnect trigger,
+                # refreshing Battery Level (0x2A19) periodically when supported.
+                if has_battery_char and self.battery_poll_interval_s > 0:
+                    while not disconnected_event.is_set() and self._running:
+                        try:
+                            await asyncio.wait_for(
+                                disconnected_event.wait(),
+                                timeout=self.battery_poll_interval_s,
+                            )
+                            break
+                        except asyncio.TimeoutError:
+                            await self._read_device_battery(dev)
+                else:
+                    await disconnected_event.wait()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -632,6 +707,8 @@ class BleHub:
                 dev.client = None
                 dev.active_ble_notifies.clear()
                 dev.connected_monotonic = None
+                dev.battery_level = None
+                dev.battery_updated_at = None
                 dev.services = []
                 if self._running:
                     dev.status = "searching"
