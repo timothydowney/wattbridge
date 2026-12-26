@@ -37,9 +37,11 @@ from wattbridge.dircon_server import (
     detect_lan_ipv4,
     targets_from_config,
 )
+from wattbridge.meross import MerossError, fetch_meross_key
 from wattbridge.power import prevent_system_sleep
 from wattbridge.scanner import normalize_uuid, run_scan
 from wattbridge.telemetry import LogRingBuffer
+from wattbridge.zone_lights import ZoneLightController
 
 logger = logging.getLogger(__name__)
 
@@ -227,9 +229,15 @@ class WattBridgeWebApp:
         self._http_mdns_lock = asyncio.Lock()
         self._ws_clients: set[web.WebSocketResponse] = set()
         self._ws_broadcast_task: asyncio.Task[None] | None = None
+        self._lights_task: asyncio.Task[None] | None = None
         self._http_aiozc: AsyncZeroconf | None = None
         self._owns_http_aiozc = False
         self._http_mdns_info: AsyncServiceInfo | None = None
+
+        self.lights = ZoneLightController(
+            self.config.meross_light,
+            on_saved_state_changed=self._on_light_saved_state_changed,
+        )
 
         if hub is not None:
             self.hub = hub
@@ -256,6 +264,13 @@ class WattBridgeWebApp:
         await self.dircon.refresh_mdns()
         await self.broadcast_status()
 
+    def _on_light_saved_state_changed(self, saved_state: dict[str, Any] | None) -> None:
+        self.config.meross_light.saved_state = saved_state
+        try:
+            save_config(self.config, self.config_path)
+        except Exception:
+            logger.debug("Could not persist captured Meross light state", exc_info=True)
+
     def build_status(self) -> dict[str, Any]:
         hub_snap = self.hub.status_snapshot()
         dircon_snap = self.dircon.status_snapshot()
@@ -279,10 +294,11 @@ class WattBridgeWebApp:
                 "ip": ip_url,
             },
             "debug": logging.getLogger("wattbridge").level == logging.DEBUG,
-            "config": self.config.to_dict(),
+            "config": self.config.to_dict(redact_secrets=True),
             "pipeline": compute_pipeline_health(hub_snap, dircon_snap),
             "hub": hub_snap,
             "dircon": dircon_snap,
+            "lights": self.lights.status_snapshot(),
         }
 
     async def start_http_mdns(self) -> None:
@@ -353,6 +369,14 @@ class WattBridgeWebApp:
                 stale.append(ws)
         for ws in stale:
             self._ws_clients.discard(ws)
+
+    async def _lights_loop(self) -> None:
+        while True:
+            await asyncio.sleep(0.5)
+            try:
+                await self.lights.tick(self.hub.telemetry.snapshot())
+            except Exception:
+                logger.debug("ZoneLightController tick error", exc_info=True)
 
     async def _ws_loop(self) -> None:
         last_log_seq = 0
@@ -580,6 +604,111 @@ class WattBridgeWebApp:
             }
         )
 
+    async def handle_update_lights(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+
+        ml = self.config.meross_light
+        if "enabled" in body:
+            ml.enabled = bool(body["enabled"])
+        if "host" in body:
+            ml.host = str(body["host"] or "").strip()
+        if "key" in body and body["key"]:
+            ml.key = str(body["key"]).strip()
+        if "mode" in body:
+            mode = str(body["mode"]).strip().lower()
+            if mode not in ("power", "hr"):
+                return web.json_response({"error": "mode must be 'power' or 'hr'"}, status=400)
+            ml.mode = mode
+        if "ftp" in body and body["ftp"] is not None:
+            ml.ftp = max(50, min(600, int(body["ftp"])))
+        if "max_hr" in body and body["max_hr"] is not None:
+            ml.max_hr = max(100, min(230, int(body["max_hr"])))
+        if "brightness" in body and body["brightness"] is not None:
+            ml.brightness = max(1, min(100, int(body["brightness"])))
+        if "idle_brightness" in body and body["idle_brightness"] is not None:
+            ml.idle_brightness = max(1, min(100, int(body["idle_brightness"])))
+        if "idle_timeout_s" in body and body["idle_timeout_s"] is not None:
+            ml.idle_timeout_s = max(5, min(3600, int(body["idle_timeout_s"])))
+
+        save_config(self.config, self.config_path)
+        self.lights.update_config(ml)
+        await self.broadcast_status()
+        logger.info(
+            "Updated Meross light config (enabled=%s, mode=%s, host=%s)",
+            ml.enabled,
+            ml.mode,
+            ml.host or "<unset>",
+        )
+        return web.json_response(self.build_status())
+
+    async def handle_lights_fetch_key(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+
+        email = str(body.get("email") or "").strip()
+        password = str(body.get("password") or "")
+        mfa_code = str(body.get("mfa_code") or "").strip() or None
+        host = str(body.get("host") or "").strip()
+
+        try:
+            result = await fetch_meross_key(email, password, mfa_code=mfa_code)
+        except MerossError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
+        ml = self.config.meross_light
+        ml.key = result["key"]
+        if host:
+            ml.host = host
+        save_config(self.config, self.config_path)
+        self.lights.update_config(ml)
+
+        strip_summary: str | None = None
+        if ml.host:
+            try:
+                snap = await self.lights.probe_strip()
+                strip_summary = f"{snap.model or 'Meross strip'} ({snap.summary()})"
+            except MerossError as exc:
+                logger.warning("Fetched Meross key, but local probe of %s failed: %s", ml.host, exc)
+
+        await self.broadcast_status()
+        logger.info("Fetched Meross local signing key (cloud domain=%s)", result.get("domain"))
+        return web.json_response(
+            {
+                "ok": True,
+                "strip_summary": strip_summary,
+                "status": self.build_status(),
+            }
+        )
+
+    async def handle_lights_test(self, _request: web.Request) -> web.Response:
+        try:
+            await self.lights.test_sequence()
+        except MerossError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        await self.broadcast_status()
+        return web.json_response(self.build_status())
+
+    async def handle_lights_revert(self, _request: web.Request) -> web.Response:
+        try:
+            await self.lights.revert()
+        except MerossError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        await self.broadcast_status()
+        return web.json_response(self.build_status())
+
+    async def handle_lights_probe(self, _request: web.Request) -> web.Response:
+        try:
+            snap = await self.lights.probe_strip()
+        except MerossError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        await self.broadcast_status()
+        return web.json_response({"ok": True, "state": snap.to_dict(), "status": self.build_status()})
+
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=20.0)
         await ws.prepare(request)
@@ -623,12 +752,21 @@ class WattBridgeWebApp:
         app.router.add_get("/api/logs", self.handle_logs)
         app.router.add_post("/api/debug", self.handle_toggle_debug)
         app.router.add_get("/api/diagnostics", self.handle_diagnostics)
+        app.router.add_put("/api/lights", self.handle_update_lights)
+        app.router.add_post("/api/lights/fetch-key", self.handle_lights_fetch_key)
+        app.router.add_post("/api/lights/test", self.handle_lights_test)
+        app.router.add_post("/api/lights/revert", self.handle_lights_revert)
+        app.router.add_post("/api/lights/probe", self.handle_lights_probe)
         app.router.add_get("/ws", self.handle_ws)
 
         async def _on_startup(_app: web.Application) -> None:
             self._ws_broadcast_task = asyncio.create_task(self._ws_loop(), name="ws-broadcast")
+            self._lights_task = asyncio.create_task(self._lights_loop(), name="zone-lights")
 
         async def _on_cleanup(_app: web.Application) -> None:
+            if self._lights_task is not None:
+                self._lights_task.cancel()
+                await asyncio.gather(self._lights_task, return_exceptions=True)
             if self._ws_broadcast_task is not None:
                 self._ws_broadcast_task.cancel()
                 await asyncio.gather(self._ws_broadcast_task, return_exceptions=True)

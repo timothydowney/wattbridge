@@ -152,6 +152,30 @@
           <button class="btn btn-ghost" type="button" data-scan-role="extra">Add Accessory</button>
         </div>
       </article>
+
+      <!-- Zone Lighting Tile (Meross Local Wi-Fi) -->
+      <article class="tile tile-wide" id="tile-lights">
+        <div class="tile-head">
+          <div class="tile-title-row">
+            <span class="tile-icon tile-icon-lights" aria-hidden="true">💡</span>
+            <div>
+              <h2>Zone Lighting</h2>
+              <div class="tile-role-sub">Meross Local Wi-Fi Strip · Power or Heart Rate Zones</div>
+            </div>
+          </div>
+          <span class="status-badge badge-idle" id="lights-status">Off</span>
+        </div>
+
+        <div class="tile-body" id="lights-body">
+          <div class="empty-state">Optional. Connect a Meross Wi-Fi light strip to match room lighting to your live Power or Heart Rate zone.</div>
+        </div>
+
+        <div class="tile-actions">
+          <button class="btn btn-primary" type="button" id="btn-config-lights">Configure Lights</button>
+          <button class="btn btn-ghost" type="button" id="btn-test-lights" hidden>Test Strip</button>
+          <button class="btn btn-ghost" type="button" id="btn-revert-lights" hidden>Revert Strip</button>
+        </div>
+      </article>
     </section>
 
     <!-- Collapsible Troubleshooting & Live Logs Drawer -->
@@ -232,6 +256,94 @@
         <div class="modal-footer">
           <button class="btn btn-ghost" type="button" id="btn-cancel-settings">Cancel</button>
           <button class="btn btn-primary" type="submit">Save &amp; Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Zone Lighting Settings Modal -->
+  <div class="modal-backdrop" id="lights-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="lights-modal-title">
+      <div class="modal-head">
+        <h3 id="lights-modal-title">Zone Lighting (Meross Local LAN)</h3>
+        <button class="icon-btn" type="button" id="btn-close-lights" aria-label="Close">✕</button>
+      </div>
+      <form class="settings-form modal-scroll" id="lights-form">
+        <label class="toggle">
+          <input type="checkbox" id="light-enabled" />
+          <span>Enable automatic zone lighting during rides</span>
+        </label>
+
+        <label class="field">
+          <span>Meross Strip Local IP Address</span>
+          <input type="text" id="light-host" placeholder="192.168.50.117" maxlength="64" />
+        </label>
+
+        <label class="field">
+          <span>Meross Local Signing Key</span>
+          <input type="password" id="light-key" placeholder="Paste key or fetch once below" autocomplete="off" />
+          <small id="light-key-hint">Stored locally in wattbridge.json; never sent to the cloud during rides.</small>
+        </label>
+
+        <details class="sub-drawer" id="meross-fetch-drawer">
+          <summary>Fetch Key from Meross Account (one-time)</summary>
+          <div class="sub-drawer-body">
+            <small class="muted-note">Logs into Meross Cloud once to retrieve your local LAN signing key, then immediately signs out. Your password is never saved.</small>
+            <label class="field">
+              <span>Meross Account Email</span>
+              <input type="email" id="meross-email" placeholder="you@example.com" autocomplete="username" />
+            </label>
+            <label class="field">
+              <span>Meross Account Password</span>
+              <input type="password" id="meross-password" placeholder="Password (never stored)" autocomplete="current-password" />
+            </label>
+            <label class="field">
+              <span>2FA / MFA Code (only if enabled on account)</span>
+              <input type="text" id="meross-mfa" placeholder="Optional 6-digit code" maxlength="12" />
+            </label>
+            <button class="btn btn-ghost btn-sm" type="button" id="btn-fetch-meross-key">Fetch Local Key</button>
+          </div>
+        </details>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Zone Source</span>
+            <select id="light-mode">
+              <option value="power">Power Zones (FTP)</option>
+              <option value="hr">Heart Rate Zones</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>FTP (Watts)</span>
+            <input type="number" id="light-ftp" min="50" max="600" />
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Max Heart Rate (BPM)</span>
+            <input type="number" id="light-max-hr" min="100" max="230" />
+          </label>
+          <label class="field">
+            <span>Idle Timeout (seconds)</span>
+            <input type="number" id="light-idle-timeout" min="5" max="3600" />
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Ride Brightness (%)</span>
+            <input type="number" id="light-brightness" min="1" max="100" />
+          </label>
+          <label class="field">
+            <span>Idle Warm-White (%)</span>
+            <input type="number" id="light-idle-brightness" min="1" max="100" />
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-ghost" type="button" id="btn-cancel-lights">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Lights</button>
         </div>
       </form>
     </div>

@@ -46,6 +46,58 @@ class DeviceEntry:
 
 
 @dataclass
+class MerossLightConfig:
+    """Persisted configuration for optional local Meross zone lighting."""
+
+    enabled: bool = False
+    host: str = ""
+    key: str = ""
+    mode: str = "power"  # "power" | "hr"
+    ftp: int = 220
+    max_hr: int = 185
+    brightness: int = 80
+    idle_brightness: int = 20
+    idle_timeout_s: int = 120
+    saved_state: dict[str, Any] | None = None
+
+    def to_dict(self, *, redact_key: bool = False) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "host": self.host,
+            "key": "" if redact_key else self.key,
+            "has_key": bool(self.key),
+            "mode": self.mode,
+            "ftp": self.ftp,
+            "max_hr": self.max_hr,
+            "brightness": self.brightness,
+            "idle_brightness": self.idle_brightness,
+            "idle_timeout_s": self.idle_timeout_s,
+            "saved_state": self.saved_state,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> MerossLightConfig:
+        if not data or not isinstance(data, dict):
+            return cls()
+        mode = str(data.get("mode", "power")).strip().lower()
+        if mode not in ("power", "hr"):
+            mode = "power"
+        saved = data.get("saved_state")
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            host=str(data.get("host", "")).strip(),
+            key=str(data.get("key", "")).strip(),
+            mode=mode,
+            ftp=max(50, min(600, int(data.get("ftp", 220)))),
+            max_hr=max(100, min(230, int(data.get("max_hr", 185)))),
+            brightness=max(1, min(100, int(data.get("brightness", 80)))),
+            idle_brightness=max(1, min(100, int(data.get("idle_brightness", 20)))),
+            idle_timeout_s=max(5, min(3600, int(data.get("idle_timeout_s", 120)))),
+            saved_state=saved if isinstance(saved, dict) else None,
+        )
+
+
+@dataclass
 class BridgeConfig:
     """Top-level persisted WattBridge configuration."""
 
@@ -59,8 +111,9 @@ class BridgeConfig:
     trainer: DeviceEntry | None = None
     hrm: DeviceEntry | None = None
     extras: list[DeviceEntry] = field(default_factory=list)
+    meross_light: MerossLightConfig = field(default_factory=MerossLightConfig)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, redact_secrets: bool = False) -> dict[str, Any]:
         return {
             "device_name": self.device_name,
             "serial_number": self.serial_number,
@@ -72,6 +125,7 @@ class BridgeConfig:
             "trainer": self.trainer.to_dict() if self.trainer else None,
             "hrm": self.hrm.to_dict() if self.hrm else None,
             "extras": [e.to_dict() for e in self.extras],
+            "meross_light": self.meross_light.to_dict(redact_key=redact_secrets),
         }
 
     @classmethod
@@ -118,6 +172,7 @@ class BridgeConfig:
             trainer=DeviceEntry.from_dict(data.get("trainer")),
             hrm=DeviceEntry.from_dict(data.get("hrm")),
             extras=extras,
+            meross_light=MerossLightConfig.from_dict(data.get("meross_light")),
         )
 
     def effective_mac(self) -> str:
