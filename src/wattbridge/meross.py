@@ -7,15 +7,20 @@ calls are made during rides once the account's local signing ``key`` is stored.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
+import ipaddress
 import json
 import logging
 import random
+import re
 import string
+import subprocess
 import time
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -40,6 +45,10 @@ CAPACITY_TEMP_LUMINANCE = 6
 class MerossError(RuntimeError):
     """Raised when a Meross local or cloud API call fails."""
 
+    def __init__(self, message: str, *, unreachable: bool = False) -> None:
+        super().__init__(message)
+        self.unreachable = unreachable
+
 
 @dataclass
 class MerossLightState:
@@ -52,6 +61,7 @@ class MerossLightState:
     capacity: int | None = None
     model: str = ""
     uuid: str = ""
+    mac_address: str = ""
     firmware: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -63,6 +73,7 @@ class MerossLightState:
             "capacity": self.capacity,
             "model": self.model,
             "uuid": self.uuid,
+            "mac_address": self.mac_address,
             "firmware": self.firmware,
         }
 
@@ -78,6 +89,7 @@ class MerossLightState:
             capacity=int(data["capacity"]) if isinstance(data.get("capacity"), (int, float)) else None,
             model=str(data.get("model", "")),
             uuid=str(data.get("uuid", "")),
+            mac_address=str(data.get("mac_address", "")),
             firmware=str(data.get("firmware", "")),
         )
 
@@ -176,8 +188,134 @@ def parse_system_all_state(response: dict[str, Any]) -> MerossLightState:
         capacity=int(light["capacity"]) if isinstance(light.get("capacity"), (int, float)) else None,
         model=str(hardware.get("type", "")),
         uuid=str(hardware.get("uuid", "")),
+        mac_address=normalize_mac(str(hardware.get("macAddress", ""))),
         firmware=str(firmware.get("version", "")),
     )
+
+
+def normalize_mac(mac: str) -> str:
+    """Normalize a MAC address to lowercase colon-separated form (aa:bb:cc:dd:ee:ff)."""
+    hex_chars = re.sub(r"[^0-9a-fA-F]", "", mac or "").lower()
+    if len(hex_chars) != 12:
+        return ""
+    return ":".join(hex_chars[i : i + 2] for i in range(0, 12, 2))
+
+
+def parse_arp_table_output(text: str) -> dict[str, str]:
+    """Parse `arp -a` or `/proc/net/arp` output into `{normalized_mac: ipv4}`."""
+    mapping: dict[str, str] = {}
+    pattern = re.compile(
+        r"(\d{1,3}(?:\.\d{1,3}){3})\s+.*?([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})"
+    )
+    for line in text.splitlines():
+        m = pattern.search(line)
+        if not m:
+            continue
+        ip_str, mac_raw = m.group(1), m.group(2)
+        mac = normalize_mac(mac_raw)
+        if mac and mac != "ff:ff:ff:ff:ff:ff":
+            mapping[mac] = ip_str
+    return mapping
+
+
+def find_ip_by_mac_in_arp(target_mac: str) -> str | None:
+    """Look up a device's current LAN IPv4 by MAC address in the OS ARP cache."""
+    norm = normalize_mac(target_mac)
+    if not norm:
+        return None
+    proc_arp = Path("/proc/net/arp")
+    if proc_arp.exists():
+        try:
+            mapping = parse_arp_table_output(proc_arp.read_text(encoding="utf-8", errors="ignore"))
+            if norm in mapping:
+                return mapping[norm]
+        except Exception:
+            pass
+    try:
+        out = subprocess.check_output(["arp", "-a"], text=True, timeout=3, stderr=subprocess.DEVNULL)
+        mapping = parse_arp_table_output(out)
+        return mapping.get(norm)
+    except Exception:
+        return None
+
+
+async def rediscover_meross_ip(
+    *,
+    key: str,
+    target_uuid: str = "",
+    target_mac: str = "",
+    hint_ip: str = "",
+    timeout_s: float = 1.2,
+) -> tuple[str, MerossLightState] | None:
+    """Locate a Meross strip on the local /24 subnet after a DHCP IP change.
+
+    1. Fast path: checks the OS ARP cache for ``target_mac`` and verifies via HTTP.
+    2. Fallback: bounded async sweep of the /24 subnet matching ``target_uuid`` or ``target_mac``.
+    """
+    norm_uuid = target_uuid.strip().lower()
+    norm_mac = normalize_mac(target_mac)
+    if not norm_uuid and not norm_mac:
+        return None
+
+    async def _probe_candidate(session: aiohttp.ClientSession, ip: str) -> tuple[str, MerossLightState] | None:
+        client = MerossLocalLight(ip, key, timeout_s=timeout_s, session=session)
+        try:
+            snap = await client.get_state()
+        except MerossError:
+            return None
+        if norm_uuid and snap.uuid.lower() == norm_uuid:
+            return ip, snap
+        if norm_mac and normalize_mac(snap.mac_address) == norm_mac:
+            return ip, snap
+        return None
+
+    connector = aiohttp.TCPConnector(limit=48, force_close=True)
+    async with aiohttp.ClientSession(connector=connector) as session:
+        # 1. Fast ARP lookup by MAC address.
+        if norm_mac:
+            arp_ip = await asyncio.to_thread(find_ip_by_mac_in_arp, norm_mac)
+            if arp_ip and arp_ip != hint_ip:
+                hit = await _probe_candidate(session, arp_ip)
+                if hit is not None:
+                    logger.info("Rediscovered Meross strip via ARP cache at %s", arp_ip)
+                    return hit
+
+        # 2. Bounded /24 subnet sweep around hint_ip.
+        try:
+            net = ipaddress.ip_network(f"{hint_ip}/24", strict=False)
+        except ValueError:
+            return None
+
+        sem = asyncio.Semaphore(48)
+        found: tuple[str, MerossLightState] | None = None
+
+        async def _worker(ip: str) -> None:
+            nonlocal found
+            if found is not None:
+                return
+            async with sem:
+                if found is not None:
+                    return
+                hit = await _probe_candidate(session, ip)
+                if hit is not None:
+                    found = hit
+
+        candidates = [str(h) for h in net.hosts() if str(h) != hint_ip]
+        tasks = [asyncio.create_task(_worker(ip)) for ip in candidates]
+        try:
+            for coro in asyncio.as_completed(tasks):
+                await coro
+                if found is not None:
+                    break
+        finally:
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+        if found is not None:
+            logger.info("Rediscovered Meross strip via LAN sweep at %s", found[0])
+        return found
 
 
 class MerossLocalLight:
@@ -221,8 +359,11 @@ class MerossLocalLight:
                 if resp.status != 200:
                     raise MerossError(f"HTTP {resp.status} from {self.host}: {text[:120]}")
                 data = json.loads(text)
-        except aiohttp.ClientError as exc:
-            raise MerossError(f"Cannot reach Meross strip at {self.host}: {exc}") from exc
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            raise MerossError(
+                f"Cannot reach Meross strip at {self.host}: {exc}",
+                unreachable=True,
+            ) from exc
         except json.JSONDecodeError as exc:
             raise MerossError(f"Invalid JSON from {self.host}: {exc}") from exc
         finally:

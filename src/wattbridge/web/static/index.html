@@ -172,6 +172,7 @@
 
         <div class="tile-actions">
           <button class="btn btn-primary" type="button" id="btn-config-lights">Configure Lights</button>
+          <button class="btn btn-ghost" type="button" id="btn-probe-lights" hidden>Reconnect</button>
           <button class="btn btn-ghost" type="button" id="btn-test-lights" hidden>Test Strip</button>
           <button class="btn btn-ghost" type="button" id="btn-revert-lights" hidden>Revert Strip</button>
         </div>
@@ -280,7 +281,10 @@
         </label>
 
         <label class="field">
-          <span>Meross Local Signing Key</span>
+          <span class="field-label-row">
+            <span>Meross Local Signing Key</span>
+            <span class="svc-pill subscribed" id="light-key-badge" hidden>Key Saved ✓</span>
+          </span>
           <input type="password" id="light-key" placeholder="Paste key or fetch once below" autocomplete="off" />
           <small id="light-key-hint">Stored locally in wattbridge.json; never sent to the cloud during rides.</small>
         </label>
@@ -302,6 +306,7 @@
               <input type="text" id="meross-mfa" placeholder="Optional 6-digit code" maxlength="12" />
             </label>
             <button class="btn btn-ghost btn-sm" type="button" id="btn-fetch-meross-key">Fetch Local Key</button>
+            <div id="light-fetch-status" hidden></div>
           </div>
         </details>
 

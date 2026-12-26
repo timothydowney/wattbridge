@@ -52,6 +52,8 @@ class MerossLightConfig:
     enabled: bool = False
     host: str = ""
     key: str = ""
+    device_uuid: str = ""
+    mac_address: str = ""
     mode: str = "power"  # "power" | "hr"
     ftp: int = 220
     max_hr: int = 185
@@ -66,6 +68,8 @@ class MerossLightConfig:
             "host": self.host,
             "key": "" if redact_key else self.key,
             "has_key": bool(self.key),
+            "device_uuid": self.device_uuid,
+            "mac_address": self.mac_address,
             "mode": self.mode,
             "ftp": self.ftp,
             "max_hr": self.max_hr,
@@ -87,6 +91,8 @@ class MerossLightConfig:
             enabled=bool(data.get("enabled", False)),
             host=str(data.get("host", "")).strip(),
             key=str(data.get("key", "")).strip(),
+            device_uuid=str(data.get("device_uuid", "")).strip(),
+            mac_address=str(data.get("mac_address", "")).strip().lower(),
             mode=mode,
             ftp=max(50, min(600, int(data.get("ftp", 220)))),
             max_hr=max(100, min(230, int(data.get("max_hr", 185)))),

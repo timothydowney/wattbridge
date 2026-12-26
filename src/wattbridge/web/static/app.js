@@ -351,30 +351,39 @@ function renderLightsTile(status) {
   const tile = $("tile-lights");
   const badge = $("lights-status");
   const body = $("lights-body");
+  const btnProbe = $("btn-probe-lights");
   const btnTest = $("btn-test-lights");
   const btnRevert = $("btn-revert-lights");
   const btnCfg = $("btn-config-lights");
 
   btnCfg.textContent = l.configured ? "Light Settings" : "Configure Lights";
+  btnProbe.hidden = !l.configured;
   btnTest.hidden = !l.configured;
   btnRevert.hidden = !(l.configured && l.has_saved_state);
 
-  const phaseMap = {
-    active: { cls: "badge-ok", label: l.zone_name || "Active" },
-    idle_ambient: { cls: "badge-warn", label: "Idle · Warm White" },
-    standby: { cls: "badge-idle", label: l.configured ? "Standby" : "Not Set Up" },
-    reverted: { cls: "badge-idle", label: "Reverted" },
-    error: { cls: "badge-err", label: "Error" },
-    disabled: { cls: "badge-idle", label: "Off" },
-  };
-  const info = phaseMap[l.phase] || phaseMap.disabled;
-  badge.className = `status-badge ${info.cls}`;
-  badge.textContent = info.label;
-  tile.classList.toggle("is-connected", l.phase === "active" || l.phase === "idle_ambient");
-
   if (!l.configured) {
+    tile.classList.remove("is-connected");
+    badge.className = "status-badge badge-idle";
+    badge.textContent = "Unpaired";
     body.innerHTML = `<div class="empty-state">Optional. Enter your Meross strip IP (e.g. <code>192.168.50.117</code>) and fetch your local key once to drive room lighting from live Power or Heart Rate zones.</div>`;
     return;
+  }
+
+  tile.classList.toggle("is-connected", Boolean(l.connected));
+  if (l.last_error && !l.connected) {
+    badge.className = "status-badge badge-err";
+    badge.textContent = "Unreachable";
+  } else if (l.connected) {
+    badge.className = "status-badge badge-ok";
+    badge.textContent =
+      l.phase === "active" && l.zone_name
+        ? `Connected · ${l.zone_name}`
+        : l.phase === "idle_ambient"
+          ? "Connected · Idle"
+          : "Connected";
+  } else {
+    badge.className = "status-badge badge-warn";
+    badge.textContent = "Not Verified";
   }
 
   const swatchColor = l.color_hex || "var(--surface-2)";
@@ -390,10 +399,25 @@ function renderLightsTile(status) {
             ? `Ready — waiting for ${l.mode === "hr" ? "heart rate" : "pedaling"}`
             : "Zone lighting paused";
 
-  const modelTag = l.strip_model ? ` · ${l.strip_model.toUpperCase()}` : "";
+  const stripTitle = l.strip_model ? `Meross ${l.strip_model.toUpperCase()}` : "Meross Light Strip";
+  const addrLine = l.mac_address ? `${l.host} · ${l.mac_address.toUpperCase()}` : l.host;
   const targetMeta = l.mode === "hr" ? `Max HR ${l.max_hr} BPM` : `FTP ${l.ftp} W`;
+  const autoIpPill =
+    l.device_uuid || l.mac_address
+      ? `<span class="svc-pill subscribed" title="Will automatically locate strip on LAN if DHCP IP changes">Auto-IP ✓</span>`
+      : "";
 
   body.innerHTML = `
+    <div class="dev-header-line">
+      <div>
+        <div class="dev-name">${esc(stripTitle)}</div>
+        <div class="dev-mac">${esc(addrLine)}</div>
+      </div>
+      <div class="dev-meta-widgets">
+        ${autoIpPill}
+        <span class="svc-pill ${l.has_key ? "subscribed" : ""}">${l.has_key ? "Local Key ✓" : "No Key"}</span>
+      </div>
+    </div>
     <div class="lights-controls-bar">
       <label class="toggle">
         <input type="checkbox" id="inline-light-enabled" ${l.enabled ? "checked" : ""} />
@@ -408,17 +432,13 @@ function renderLightsTile(status) {
       <span class="zone-swatch" style="background:${esc(swatchColor)};${swatchGlow}"></span>
       <div>
         <div class="zone-preview-title">${esc(previewTitle)}</div>
-        <div class="zone-preview-sub">${esc(l.host)}${esc(modelTag)} · ${esc(targetMeta)} · Ride ${l.brightness}% / Idle ${l.idle_brightness}%</div>
+        <div class="zone-preview-sub">${esc(targetMeta)} · Ride ${l.brightness}% / Idle ${l.idle_brightness}%</div>
       </div>
     </div>
-    ${
-      l.has_saved_state
-        ? `<div class="kv-grid">
-            <div class="kv-item"><span>Saved Pre-Ride</span><strong>${esc(l.saved_state_summary || "Saved")}</strong></div>
-            <div class="kv-item"><span>Idle After</span><strong>${l.idle_timeout_s}s</strong></div>
-          </div>`
-        : ""
-    }
+    <div class="kv-grid">
+      <div class="kv-item"><span>Saved Pre-Ride</span><strong>${esc(l.saved_state_summary || "Not captured yet")}</strong></div>
+      <div class="kv-item"><span>Idle After</span><strong>${l.idle_timeout_s}s</strong></div>
+    </div>
     ${l.last_error ? `<div class="error-banner">${esc(l.last_error)}</div>` : ""}
   `;
 
@@ -661,6 +681,7 @@ function openLightsModal() {
   $("light-enabled").checked = Boolean(l.enabled);
   $("light-host").value = l.host || "";
   $("light-key").value = "";
+  $("light-key-badge").hidden = !l.has_key;
   $("light-key").placeholder = l.has_key
     ? "Key saved (leave blank to keep)"
     : "Paste key or fetch once below";
@@ -675,6 +696,15 @@ function openLightsModal() {
   $("light-idle-timeout").value = l.idle_timeout_s || 120;
   $("meross-password").value = "";
   $("meross-mfa").value = "";
+  $("btn-fetch-meross-key").textContent = l.has_key ? "Re-fetch Local Key" : "Fetch Local Key";
+  const statusEl = $("light-fetch-status");
+  if (l.has_key && l.connected) {
+    statusEl.className = "ok-banner";
+    statusEl.textContent = `✓ Key saved & connected to ${(l.strip_model || "Meross strip").toUpperCase()} (${l.host})`;
+    statusEl.hidden = false;
+  } else {
+    statusEl.hidden = true;
+  }
   $("meross-fetch-drawer").open = !l.has_key;
   $("lights-modal").hidden = false;
 }
@@ -769,16 +799,20 @@ $("btn-cancel-lights").addEventListener("click", () => ($("lights-modal").hidden
 
 $("btn-fetch-meross-key").addEventListener("click", async () => {
   const btn = $("btn-fetch-meross-key");
+  const statusEl = $("light-fetch-status");
   const email = $("meross-email").value.trim();
   const password = $("meross-password").value;
   const mfa_code = $("meross-mfa").value.trim();
   const host = $("light-host").value.trim();
   if (!email || !password) {
-    toast("Enter your Meross email and password first");
+    statusEl.className = "error-banner";
+    statusEl.textContent = "Enter your Meross email and password first.";
+    statusEl.hidden = false;
     return;
   }
   btn.disabled = true;
-  btn.textContent = "Fetching Key…";
+  btn.textContent = "Connecting to Meross…";
+  statusEl.hidden = true;
   try {
     const res = await apiFetch("/api/lights/fetch-key", {
       method: "POST",
@@ -786,15 +820,50 @@ $("btn-fetch-meross-key").addEventListener("click", async () => {
     });
     $("meross-password").value = "";
     $("meross-mfa").value = "";
-    $("meross-fetch-drawer").open = false;
+    $("light-key-badge").hidden = false;
     $("light-key").placeholder = "Key saved (leave blank to keep)";
+    $("light-key-hint").textContent = "Local signing key is saved in wattbridge.json. Leave blank unless replacing it.";
     if (res.status) renderAll(res.status);
-    toast(res.strip_summary ? `Key saved! Found ${res.strip_summary}` : "Meross local key saved!");
+    if (res.connected && res.strip_summary) {
+      statusEl.className = "ok-banner";
+      statusEl.textContent = `✓ Key saved & connected to ${res.strip_summary}`;
+      toast(`Connected to ${res.strip_summary}`);
+    } else if (res.probe_error) {
+      statusEl.className = "warn-banner";
+      statusEl.textContent = `✓ Key saved, but could not reach strip: ${res.probe_error}`;
+      toast("Key saved — check strip IP address");
+    } else {
+      statusEl.className = "ok-banner";
+      statusEl.textContent = "✓ Local key saved! Enter your strip IP above and click Save Lights.";
+      toast("Meross local key saved!");
+    }
+    statusEl.hidden = false;
+    btn.textContent = "✓ Key Saved";
   } catch (err) {
+    statusEl.className = "error-banner";
+    statusEl.textContent = `Fetch failed: ${err.message}`;
+    statusEl.hidden = false;
+    btn.textContent = "Fetch Local Key";
     toast(`Fetch failed: ${err.message}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Fetch Local Key";
+  }
+});
+
+$("btn-probe-lights").addEventListener("click", async () => {
+  const btn = $("btn-probe-lights");
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  try {
+    const res = await apiFetch("/api/lights/probe", { method: "POST" });
+    if (res.status) renderAll(res.status);
+    const l = res.status?.lights;
+    toast(l?.host ? `Connected to strip at ${l.host}` : "Strip connected");
+  } catch (err) {
+    toast(`Strip unreachable: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Reconnect";
   }
 });
 

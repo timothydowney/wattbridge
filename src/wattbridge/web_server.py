@@ -236,6 +236,7 @@ class WattBridgeWebApp:
 
         self.lights = ZoneLightController(
             self.config.meross_light,
+            on_config_updated=self._on_light_config_updated,
             on_saved_state_changed=self._on_light_saved_state_changed,
         )
 
@@ -263,6 +264,12 @@ class WattBridgeWebApp:
     async def _on_gatt_changed(self) -> None:
         await self.dircon.refresh_mdns()
         await self.broadcast_status()
+
+    def _on_light_config_updated(self, _ml: Any) -> None:
+        try:
+            save_config(self.config, self.config_path)
+        except Exception:
+            logger.debug("Could not persist updated Meross light config", exc_info=True)
 
     def _on_light_saved_state_changed(self, saved_state: dict[str, Any] | None) -> None:
         self.config.meross_light.saved_state = saved_state
@@ -371,6 +378,13 @@ class WattBridgeWebApp:
             self._ws_clients.discard(ws)
 
     async def _lights_loop(self) -> None:
+        # Probe once at startup if configured so the UI immediately reflects Connected
+        # status (and auto-heals the IP if DHCP changed while WattBridge was stopped).
+        if self.config.meross_light.host and self.config.meross_light.key:
+            try:
+                await self.lights.probe_strip(force_rediscover=True)
+            except Exception:
+                logger.debug("Initial Meross strip probe failed", exc_info=True)
         while True:
             await asyncio.sleep(0.5)
             try:
@@ -611,12 +625,19 @@ class WattBridgeWebApp:
             return web.json_response({"error": "Invalid JSON body"}, status=400)
 
         ml = self.config.meross_light
+        host_or_key_changed = False
         if "enabled" in body:
             ml.enabled = bool(body["enabled"])
         if "host" in body:
-            ml.host = str(body["host"] or "").strip()
+            new_host = str(body["host"] or "").strip()
+            if new_host != ml.host:
+                ml.host = new_host
+                host_or_key_changed = True
         if "key" in body and body["key"]:
-            ml.key = str(body["key"]).strip()
+            new_key = str(body["key"]).strip()
+            if new_key != ml.key:
+                ml.key = new_key
+                host_or_key_changed = True
         if "mode" in body:
             mode = str(body["mode"]).strip().lower()
             if mode not in ("power", "hr"):
@@ -635,6 +656,11 @@ class WattBridgeWebApp:
 
         save_config(self.config, self.config_path)
         self.lights.update_config(ml)
+        if ml.host and ml.key and (host_or_key_changed or not self.lights.connected):
+            try:
+                await self.lights.probe_strip(force_rediscover=False)
+            except MerossError as exc:
+                logger.warning("Meross probe on save failed: %s", exc)
         await self.broadcast_status()
         logger.info(
             "Updated Meross light config (enabled=%s, mode=%s, host=%s)",
@@ -668,11 +694,13 @@ class WattBridgeWebApp:
         self.lights.update_config(ml)
 
         strip_summary: str | None = None
+        probe_error: str | None = None
         if ml.host:
             try:
-                snap = await self.lights.probe_strip()
-                strip_summary = f"{snap.model or 'Meross strip'} ({snap.summary()})"
+                snap = await self.lights.probe_strip(force_rediscover=True)
+                strip_summary = f"{(snap.model or 'Meross strip').upper()} at {ml.host} ({snap.summary()})"
             except MerossError as exc:
+                probe_error = str(exc)
                 logger.warning("Fetched Meross key, but local probe of %s failed: %s", ml.host, exc)
 
         await self.broadcast_status()
@@ -680,7 +708,9 @@ class WattBridgeWebApp:
         return web.json_response(
             {
                 "ok": True,
+                "connected": self.lights.connected,
                 "strip_summary": strip_summary,
+                "probe_error": probe_error,
                 "status": self.build_status(),
             }
         )

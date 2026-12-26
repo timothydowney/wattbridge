@@ -15,9 +15,12 @@ from wattbridge.dircon_server import DirConServer
 from wattbridge.meross import (
     CAPACITY_RGB_LUMINANCE,
     CAPACITY_TEMP_LUMINANCE,
+    MerossError,
     MerossLightState,
     build_local_message,
     hex_to_rgb_int,
+    normalize_mac,
+    parse_arp_table_output,
     parse_system_all_state,
 )
 from wattbridge.web_server import WattBridgeWebApp
@@ -246,5 +249,79 @@ def test_web_api_lights_endpoints_and_redaction(tmp_path: Path) -> None:
             assert revert_resp.status == 200
             revert_data = await revert_resp.json()
             assert revert_data["lights"]["phase"] == "reverted"
+
+    asyncio.run(_run())
+
+
+def test_parse_arp_table_windows_and_linux() -> None:
+    win_arp = """
+Interface: 192.168.50.124 --- 0xc
+  Internet Address      Physical Address      Type
+  192.168.50.1          aa-bb-cc-11-22-33     dynamic
+  192.168.50.142        48-e1-e9-8a-01-ac     dynamic
+  192.168.50.255        ff-ff-ff-ff-ff-ff     static
+"""
+    mapping = parse_arp_table_output(win_arp)
+    assert mapping["48:e1:e9:8a:01:ac"] == "192.168.50.142"
+    assert "ff:ff:ff:ff:ff:ff" not in mapping
+    assert normalize_mac("48-E1-E9-8A-01-AC") == "48:e1:e9:8a:01:ac"
+
+    linux_arp = """IP address       HW type     Flags       HW address            Mask     Device
+192.168.50.142   0x1         0x2         48:e1:e9:8a:01:ac     *        eth0
+"""
+    assert parse_arp_table_output(linux_arp)["48:e1:e9:8a:01:ac"] == "192.168.50.142"
+
+
+def test_zone_controller_auto_rediscovers_moved_ip() -> None:
+    async def _run() -> None:
+        new_snap = MerossLightState(
+            onoff=1,
+            rgb=hex_to_rgb_int("#2563EB"),
+            luminance=60,
+            capacity=CAPACITY_RGB_LUMINANCE,
+            model="msl320cpr",
+            uuid="2202217900214690868748e1e98a01ac",
+            mac_address="48:e1:e9:8a:01:ac",
+        )
+        new_client = FakeMerossClient(new_snap)
+
+        class DeadClient:
+            async def get_state(self) -> MerossLightState:
+                raise MerossError("timeout", unreachable=True)
+
+            async def set_rgb(self, rgb: int, luminance: int = 80, *, turn_on: bool = True) -> None:
+                raise MerossError("timeout", unreachable=True)
+
+        cfg = MerossLightConfig(
+            enabled=True,
+            host="192.168.50.117",
+            key="testkey",
+            device_uuid="2202217900214690868748e1e98a01ac",
+            mac_address="48:e1:e9:8a:01:ac",
+            mode="power",
+            ftp=200,
+        )
+        updated_hosts: list[str] = []
+
+        async def _fake_rediscover(
+            _key: str,
+            _uuid: str,
+            _mac: str,
+            _hint: str,
+        ) -> tuple[str, MerossLightState] | None:
+            return ("192.168.50.142", new_snap)
+
+        ctrl = ZoneLightController(
+            cfg,
+            on_config_updated=lambda c: updated_hosts.append(c.host),
+            client_factory=lambda host, _k: new_client if host == "192.168.50.142" else DeadClient(),  # type: ignore[arg-type,return-value]
+            rediscover_fn=_fake_rediscover,
+        )
+
+        snap = await ctrl.probe_strip(force_rediscover=True)
+        assert snap.model == "msl320cpr"
+        assert ctrl.config.host == "192.168.50.142"
+        assert ctrl.connected is True
+        assert "192.168.50.142" in updated_hosts
 
     asyncio.run(_run())
