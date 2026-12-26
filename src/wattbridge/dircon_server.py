@@ -44,6 +44,7 @@ from wattbridge.dircon_protocol import (
     build_write_response,
     bytes_to_uuid,
 )
+from wattbridge.power import prevent_system_sleep
 from wattbridge.scanner import describe_characteristic
 
 logger = logging.getLogger(__name__)
@@ -544,6 +545,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Expose vendor-proprietary GATT services in addition to standard fitness/Zwift services.",
     )
     parser.add_argument(
+        "--allow-sleep",
+        action="store_true",
+        help="Do not prevent Windows idle system sleep while WattBridge is running.",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Enable verbose wire-level DirCon packet logging.",
@@ -651,7 +657,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.debug:
         logging.getLogger("wattbridge").setLevel(logging.DEBUG)
     try:
-        asyncio.run(run_bridge(args))
+        with prevent_system_sleep(enabled=not args.allow_sleep):
+            asyncio.run(run_bridge(args))
     except KeyboardInterrupt:
         print("\nStopped.")
         sys.exit(0)

@@ -46,13 +46,17 @@ wattbridge-dircon --trainer AA:BB:CC:DD:EE:FF --hrm 11:22:33:44:55:66
 wattbridge-dircon --config wattbridge.json --debug
 ```
 
-*(Windows note: Allow inbound TCP `36866`, TCP `8080`, and mDNS UDP `5353` on Private networks when prompted by Windows Firewall.)*
+*(Windows note: WattBridge automatically prevents Windows idle sleep while running—use `--allow-sleep` to disable—though closing a laptop lid may still sleep depending on your Windows lid-close power setting. Allow inbound TCP `36866`, TCP `8080`, and mDNS UDP `5353` on Private networks when prompted by Windows Firewall.)*
+
+## Always-On Raspberry Pi Deployment
+
+For a plug-and-forget 24/7 pain cave bridge that sits next to your trainer and auto-reconnects across power cycles and watch absences, see **[docs/raspberry-pi.md](docs/raspberry-pi.md)** (includes a turnkey `scripts/install-pi.sh` + `systemd` service).
 
 ## Roadmap
 
 1. **Milestone 1 (Complete):** BLE GATT scanner (`wattbridge-scan`) + DirCon bridge (`wattbridge-dircon`) verified live on Apple TV with Tacx Neo 2T (including Virtual Shifting `0xFC82`), Garmin Epix Pro Gen 2 HR (`0x180D`), and Zwift Click v2.
 2. **Milestone 2 (Complete):** Persisted config (`wattbridge.json`), live telemetry decoders, and mobile-friendly Zwift-style pairing & troubleshooting **Web UI** (`wattbridge`, accessible via `http://wattbridge.local:8080`).
-3. **Milestone 3 (Next):** Turnkey **Raspberry Pi** deployment (`systemd` service) + multi-trainer profile guide.
+3. **Milestone 3 (Complete):** Windows sleep prevention (`power.py`), 24/7 BLE reconnect hardening, and turnkey **Raspberry Pi** `systemd` deployment (`docs/raspberry-pi.md`).
 4. **Research Backlog:** Controller masquerading / sensor fusion (combining Zwift Click v2 buttons with Tacx Alpine physical handlebar steering).
 
 See [docs/research.md](docs/research.md) for full protocol notes, real GATT dumps, and architecture comparisons.

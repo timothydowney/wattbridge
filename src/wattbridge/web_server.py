@@ -37,6 +37,7 @@ from wattbridge.dircon_server import (
     detect_lan_ipv4,
     targets_from_config,
 )
+from wattbridge.power import prevent_system_sleep
 from wattbridge.scanner import normalize_uuid, run_scan
 from wattbridge.telemetry import LogRingBuffer
 
@@ -646,6 +647,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Disable _http._tcp.local. mDNS advertisement for the Web UI.",
     )
     parser.add_argument(
+        "--allow-sleep",
+        action="store_true",
+        help="Do not prevent Windows idle system sleep while WattBridge is running.",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Enable verbose wire-level DirCon/BLE logging.",
@@ -715,7 +721,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.debug:
         logging.getLogger("wattbridge").setLevel(logging.DEBUG)
     try:
-        asyncio.run(run_server(args))
+        with prevent_system_sleep(enabled=not args.allow_sleep):
+            asyncio.run(run_server(args))
     except KeyboardInterrupt:
         print("\nStopped.")
         sys.exit(0)
