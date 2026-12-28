@@ -31,18 +31,24 @@ INSTALL_DIR="/opt/wattbridge"
 CONFIG_DIR="/etc/wattbridge"
 MDNS_HOST="$(hostname -s 2>/dev/null || echo wattbridge)"
 
-echo "==> Installing system packages (python3-venv, bluez, avahi-daemon)..."
+echo "==> Installing system packages (python3-venv, bluez, avahi-daemon, gpiozero/lgpio)..."
 apt-get update -qq
-apt-get install -y -qq python3-venv python3-pip bluetooth bluez avahi-daemon
+apt-get install -y -qq python3-venv python3-pip bluetooth bluez avahi-daemon python3-gpiozero python3-lgpio
 
-echo "==> Adding ${TARGET_USER} to bluetooth group..."
+echo "==> Adding ${TARGET_USER} to bluetooth and gpio groups..."
 usermod -aG bluetooth "${TARGET_USER}"
+if getent group gpio >/dev/null 2>&1; then
+  usermod -aG gpio "${TARGET_USER}"
+fi
 systemctl enable --now bluetooth avahi-daemon
 
 echo "==> Installing WattBridge into ${INSTALL_DIR}..."
 mkdir -p "${INSTALL_DIR}" "${CONFIG_DIR}"
 if [[ ! -d "${INSTALL_DIR}/.venv" ]]; then
-  python3 -m venv "${INSTALL_DIR}/.venv"
+  python3 -m venv --system-site-packages "${INSTALL_DIR}/.venv"
+elif [[ -f "${INSTALL_DIR}/.venv/pyvenv.cfg" ]]; then
+  # Ensure existing venvs can import system python3-gpiozero / python3-lgpio.
+  sed -i 's/^include-system-site-packages = false/include-system-site-packages = true/' "${INSTALL_DIR}/.venv/pyvenv.cfg"
 fi
 "${INSTALL_DIR}/.venv/bin/pip" install --upgrade pip >/dev/null
 # Install/update runtime dependencies first, then force-reinstall WattBridge itself so

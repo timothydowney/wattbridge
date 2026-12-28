@@ -39,6 +39,7 @@ from wattbridge.dircon_server import (
     detect_lan_ipv4,
     targets_from_config,
 )
+from wattbridge.gpio_leds import GpioLedController
 from wattbridge.meross import MerossError, fetch_meross_key
 from wattbridge.power import prevent_system_sleep
 from wattbridge.scanner import normalize_uuid, run_scan
@@ -251,6 +252,7 @@ class WattBridgeWebApp:
             on_config_updated=self._on_light_config_updated,
             on_saved_state_changed=self._on_light_saved_state_changed,
         )
+        self.gpio_leds = GpioLedController(self.config.gpio_leds)
 
         if hub is not None:
             self.hub = hub
@@ -323,6 +325,7 @@ class WattBridgeWebApp:
             "hub": hub_snap,
             "dircon": dircon_snap,
             "lights": self.lights.status_snapshot(),
+            "gpio_leds": self.gpio_leds.status_snapshot(),
         }
 
     async def start_http_mdns(self) -> None:
@@ -408,6 +411,10 @@ class WattBridgeWebApp:
                 await self.lights.tick(self.hub.telemetry.snapshot())
             except Exception:
                 logger.debug("ZoneLightController tick error", exc_info=True)
+            try:
+                self.gpio_leds.tick(self.hub.status_snapshot(), self.dircon.status_snapshot())
+            except Exception:
+                logger.debug("GpioLedController tick error", exc_info=True)
 
     async def _ws_loop(self) -> None:
         last_log_seq = 0
@@ -798,6 +805,35 @@ class WattBridgeWebApp:
         await self.broadcast_status()
         return web.json_response({"ok": True, "state": snap.to_dict(), "status": self.build_status()})
 
+    async def handle_update_gpio(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+
+        gl = self.config.gpio_leds
+        if "enabled" in body:
+            gl.enabled = bool(body["enabled"])
+        for attr in ("server_pin", "trainer_pin", "hrm_pin", "zwift_pin"):
+            if attr in body and body[attr] is not None:
+                val = int(body[attr])
+                if not (2 <= val <= 27):
+                    return web.json_response({"error": f"{attr} must be a valid BCM GPIO pin (2..27)"}, status=400)
+                setattr(gl, attr, val)
+
+        save_config(self.config, self.config_path)
+        self.gpio_leds.update_config(gl)
+        await self.broadcast_status()
+        logger.info("Updated GPIO status LEDs config (enabled=%s)", gl.enabled)
+        return web.json_response(self.build_status())
+
+    async def handle_gpio_test(self, _request: web.Request) -> web.Response:
+        try:
+            await self.gpio_leds.blink_test()
+        except RuntimeError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        return web.json_response({"ok": True, "status": self.build_status()})
+
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=20.0)
         await ws.prepare(request)
@@ -816,7 +852,10 @@ class WattBridgeWebApp:
         @web.middleware
         async def _api_json_errors(request: web.Request, handler: Any) -> web.StreamResponse:
             try:
-                return await handler(request)
+                resp = await handler(request)
+                if request.path == "/" or request.path.startswith("/static/"):
+                    resp.headers["Cache-Control"] = "no-cache"
+                return resp
             except web.HTTPException:
                 raise
             except Exception as exc:
@@ -848,6 +887,8 @@ class WattBridgeWebApp:
         app.router.add_post("/api/lights/test", self.handle_lights_test)
         app.router.add_post("/api/lights/revert", self.handle_lights_revert)
         app.router.add_post("/api/lights/probe", self.handle_lights_probe)
+        app.router.add_put("/api/gpio", self.handle_update_gpio)
+        app.router.add_post("/api/gpio/test", self.handle_gpio_test)
         app.router.add_get("/ws", self.handle_ws)
 
         async def _on_startup(_app: web.Application) -> None:
@@ -859,6 +900,7 @@ class WattBridgeWebApp:
                 self._lights_task.cancel()
                 await asyncio.gather(self._lights_task, return_exceptions=True)
             await self.lights.aclose()
+            self.gpio_leds.close()
             if self._ws_broadcast_task is not None:
                 self._ws_broadcast_task.cancel()
                 await asyncio.gather(self._ws_broadcast_task, return_exceptions=True)

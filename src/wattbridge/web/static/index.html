@@ -258,6 +258,39 @@
           <input type="checkbox" id="set-all-services" />
           <span>Expose vendor-proprietary BLE services</span>
         </label>
+
+        <details class="sub-drawer" id="gpio-drawer">
+          <summary>Raspberry Pi GPIO Status LEDs (4-LED Panel)</summary>
+          <div class="sub-drawer-body">
+            <label class="toggle">
+              <input type="checkbox" id="gpio-enabled" />
+              <span>Enable 4-LED GPIO status indicators</span>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Server LED (BCM)</span>
+                <input type="number" id="gpio-server-pin" min="2" max="27" />
+              </label>
+              <label class="field">
+                <span>Trainer LED (BCM)</span>
+                <input type="number" id="gpio-trainer-pin" min="2" max="27" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>HRM LED (BCM)</span>
+                <input type="number" id="gpio-hrm-pin" min="2" max="27" />
+              </label>
+              <label class="field">
+                <span>Zwift LED (BCM)</span>
+                <input type="number" id="gpio-zwift-pin" min="2" max="27" />
+              </label>
+            </div>
+            <div id="gpio-status-banner" hidden></div>
+            <button class="btn btn-ghost btn-sm" type="button" id="btn-gpio-test">Run Blink Test</button>
+          </div>
+        </details>
+
         <div class="modal-footer">
           <button class="btn btn-ghost" type="button" id="btn-cancel-settings">Cancel</button>
           <button class="btn btn-primary" type="submit">Save &amp; Apply</button>
