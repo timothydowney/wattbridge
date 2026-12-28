@@ -192,7 +192,11 @@
               <input type="checkbox" id="toggle-debug" />
               <span>Verbose Debug Logs</span>
             </label>
-            <button class="btn btn-ghost btn-sm" type="button" id="btn-copy-diag">Copy Diagnostics JSON</button>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button class="btn btn-ghost btn-sm" type="button" id="btn-copy-diag">Copy Diagnostics JSON</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="btn-restart-server">Restart Bridge</button>
+              <button class="btn btn-danger-ghost btn-sm" type="button" id="btn-stop-server" hidden>Stop Server</button>
+            </div>
           </div>
           <div class="mdns-box" id="mdns-box"></div>
           <div class="log-box" id="log-box" role="log" aria-live="polite"></div>

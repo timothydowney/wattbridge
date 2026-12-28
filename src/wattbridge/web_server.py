@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import socket
+import subprocess
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
@@ -88,6 +90,12 @@ HRM_KEYWORDS: tuple[str, ...] = (
 )
 
 ScannerFn = Callable[[float], Awaitable[list[dict[str, Any]]]]
+LifecycleCallback = Callable[[str], None]
+
+
+def is_systemd_managed() -> bool:
+    """Return True when running under systemd (sets INVOCATION_ID automatically)."""
+    return bool(os.environ.get("INVOCATION_ID"))
 
 
 def rssi_to_signal(rssi: int | None) -> tuple[int, str]:
@@ -218,12 +226,16 @@ class WattBridgeWebApp:
         log_buffer: LogRingBuffer | None = None,
         scanner_fn: ScannerFn = run_scan,
         enable_http_mdns: bool = True,
+        systemd_managed: bool | None = None,
+        on_lifecycle_action: LifecycleCallback | None = None,
     ) -> None:
         self.config_path = config_path
         self.config = config if config is not None else load_config(config_path)
         self.log_buffer = log_buffer if log_buffer is not None else LogRingBuffer(max_entries=250)
         self.scanner_fn = scanner_fn
         self.enable_http_mdns = enable_http_mdns
+        self.systemd_managed = is_systemd_managed() if systemd_managed is None else systemd_managed
+        self._on_lifecycle_action = on_lifecycle_action
 
         self._scan_lock = asyncio.Lock()
         self._http_mdns_lock = asyncio.Lock()
@@ -301,6 +313,11 @@ class WattBridgeWebApp:
                 "ip": ip_url,
             },
             "debug": logging.getLogger("wattbridge").level == logging.DEBUG,
+            "lifecycle": {
+                "systemd_managed": self.systemd_managed,
+                "can_restart": True,
+                "can_stop": not self.systemd_managed,
+            },
             "config": self.config.to_dict(redact_secrets=True),
             "pipeline": compute_pipeline_health(hub_snap, dircon_snap),
             "hub": hub_snap,
@@ -618,6 +635,39 @@ class WattBridgeWebApp:
             }
         )
 
+    def _schedule_lifecycle_action(self, action: str) -> None:
+        if self._on_lifecycle_action is None:
+            return
+        cb = self._on_lifecycle_action
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.25, cb, action)
+
+    async def handle_server_restart(self, _request: web.Request) -> web.Response:
+        logger.info("Server restart requested via Web UI (systemd=%s)", self.systemd_managed)
+        self._schedule_lifecycle_action("restart")
+        return web.json_response(
+            {
+                "ok": True,
+                "action": "restart",
+                "systemd_managed": self.systemd_managed,
+            }
+        )
+
+    async def handle_server_stop(self, _request: web.Request) -> web.Response:
+        if self.systemd_managed:
+            return web.json_response(
+                {
+                    "error": (
+                        "Stop is disabled while managed by systemd (Restart=always). "
+                        "Use Restart Bridge instead, or run 'sudo systemctl stop wattbridge' via SSH."
+                    )
+                },
+                status=400,
+            )
+        logger.info("Server stop requested via Web UI")
+        self._schedule_lifecycle_action("stop")
+        return web.json_response({"ok": True, "action": "stop"})
+
     async def handle_update_lights(self, request: web.Request) -> web.Response:
         try:
             body = await request.json()
@@ -791,6 +841,8 @@ class WattBridgeWebApp:
         app.router.add_get("/api/logs", self.handle_logs)
         app.router.add_post("/api/debug", self.handle_toggle_debug)
         app.router.add_get("/api/diagnostics", self.handle_diagnostics)
+        app.router.add_post("/api/server/restart", self.handle_server_restart)
+        app.router.add_post("/api/server/stop", self.handle_server_stop)
         app.router.add_put("/api/lights", self.handle_update_lights)
         app.router.add_post("/api/lights/fetch-key", self.handle_lights_fetch_key)
         app.router.add_post("/api/lights/test", self.handle_lights_test)
@@ -870,7 +922,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def run_server(args: argparse.Namespace) -> None:
+async def run_server(args: argparse.Namespace) -> str | None:
     cfg = load_config(args.config)
     if args.web_port is not None:
         cfg.web_port = args.web_port
@@ -885,11 +937,20 @@ async def run_server(args: argparse.Namespace) -> None:
     log_buf = LogRingBuffer(max_entries=250)
     logging.getLogger("wattbridge").addHandler(log_buf)
 
+    stop_event = asyncio.Event()
+    requested_action: list[str] = []
+
+    def _on_lifecycle(action: str) -> None:
+        if not requested_action:
+            requested_action.append(action)
+        stop_event.set()
+
     bridge_app = WattBridgeWebApp(
         config_path=args.config,
         config=cfg,
         log_buffer=log_buf,
         enable_http_mdns=not args.no_http_mdns,
+        on_lifecycle_action=_on_lifecycle,
     )
 
     await bridge_app.hub.start(wait_for_required_s=5.0)
@@ -912,18 +973,20 @@ async def run_server(args: argparse.Namespace) -> None:
     print("  Press Ctrl+C to stop.\n")
 
     try:
-        while True:
-            await asyncio.sleep(3600)
+        await stop_event.wait()
     finally:
         await runner.cleanup()
         await bridge_app.stop_http_mdns()
         await bridge_app.dircon.stop()
         await bridge_app.hub.stop()
 
+    return requested_action[0] if requested_action else None
+
 
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(raw_argv)
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -933,9 +996,23 @@ def main(argv: list[str] | None = None) -> None:
         logging.getLogger("wattbridge").setLevel(logging.DEBUG)
     try:
         with prevent_system_sleep(enabled=not args.allow_sleep):
-            asyncio.run(run_server(args))
+            action = asyncio.run(run_server(args))
     except KeyboardInterrupt:
         print("\nStopped.")
+        sys.exit(0)
+
+    if action == "restart":
+        if is_systemd_managed():
+            logger.info("Exiting cleanly so systemd restarts wattbridge.service...")
+            sys.exit(0)
+        logger.info("Re-launching WattBridge process...")
+        cmd = [sys.executable, "-m", "wattbridge.web_server", *raw_argv]
+        if sys.platform == "win32":
+            subprocess.Popen(cmd)
+            sys.exit(0)
+        os.execv(sys.executable, cmd)
+    elif action == "stop":
+        print("\nStopped via Web UI.")
         sys.exit(0)
 
 
