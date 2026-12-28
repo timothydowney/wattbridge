@@ -182,3 +182,57 @@ def test_web_api_scan_pair_persist_and_ws(tmp_path: Path) -> None:
             assert load_config(cfg_path).hrm is None
 
     asyncio.run(_run())
+
+
+def test_server_lifecycle_restart_and_stop(tmp_path: Path) -> None:
+    async def _run() -> None:
+        # 1. Manual run (not systemd): both restart and stop are allowed.
+        actions_manual: list[str] = []
+        bridge_manual = WattBridgeWebApp(
+            config_path=tmp_path / "manual.json",
+            config=BridgeConfig(advertise_ip="127.0.0.1"),
+            enable_http_mdns=False,
+            systemd_managed=False,
+            on_lifecycle_action=actions_manual.append,
+        )
+        async with TestClient(TestServer(bridge_manual.create_web_app())) as client:
+            st = await (await client.get("/api/status")).json()
+            assert st["lifecycle"] == {
+                "systemd_managed": False,
+                "can_restart": True,
+                "can_stop": True,
+            }
+
+            r_restart = await client.post("/api/server/restart")
+            assert r_restart.status == 200
+            r_stop = await client.post("/api/server/stop")
+            assert r_stop.status == 200
+            await asyncio.sleep(0.35)
+            assert actions_manual == ["restart", "stop"]
+
+        # 2. Systemd-managed run (Raspberry Pi): restart allowed, stop rejected with 400.
+        actions_pi: list[str] = []
+        bridge_pi = WattBridgeWebApp(
+            config_path=tmp_path / "pi.json",
+            config=BridgeConfig(advertise_ip="127.0.0.1"),
+            enable_http_mdns=False,
+            systemd_managed=True,
+            on_lifecycle_action=actions_pi.append,
+        )
+        async with TestClient(TestServer(bridge_pi.create_web_app())) as client:
+            st = await (await client.get("/api/status")).json()
+            assert st["lifecycle"] == {
+                "systemd_managed": True,
+                "can_restart": True,
+                "can_stop": False,
+            }
+
+            r_stop = await client.post("/api/server/stop")
+            assert r_stop.status == 400
+
+            r_restart = await client.post("/api/server/restart")
+            assert r_restart.status == 200
+            await asyncio.sleep(0.35)
+            assert actions_pi == ["restart"]
+
+    asyncio.run(_run())

@@ -335,6 +335,8 @@ function renderExtrasTile(status) {
 
 function renderDiagnostics(status) {
   $("toggle-debug").checked = Boolean(status.debug);
+  const lc = status.lifecycle || {};
+  $("btn-stop-server").hidden = !lc.can_stop;
   const txt = status.dircon.mdns_txt || {};
   $("mdns-box").innerHTML = `
     <div><strong>mDNS Service:</strong> ${esc(status.dircon.device_name)}._wahoo-fitness-tnp._tcp.local.</div>
@@ -959,6 +961,36 @@ $("btn-copy-diag").addEventListener("click", async () => {
     toast("Copied diagnostics JSON");
   } catch (err) {
     toast(`Copy failed: ${err.message}`);
+  }
+});
+
+$("btn-restart-server").addEventListener("click", async () => {
+  if (!window.confirm("Restart WattBridge? Sensors and Zwift will briefly disconnect and reconnect.")) {
+    return;
+  }
+  const btn = $("btn-restart-server");
+  btn.disabled = true;
+  try {
+    await apiFetch("/api/server/restart", { method: "POST" });
+    toast("Restarting WattBridge… UI will reconnect automatically");
+  } catch (err) {
+    toast(`Restart failed: ${err.message}`);
+  } finally {
+    setTimeout(() => {
+      btn.disabled = false;
+    }, 3000);
+  }
+});
+
+$("btn-stop-server").addEventListener("click", async () => {
+  if (!window.confirm("Stop WattBridge server? You will need to start it again from the terminal.")) {
+    return;
+  }
+  try {
+    await apiFetch("/api/server/stop", { method: "POST" });
+    toast("Stopping WattBridge server…");
+  } catch (err) {
+    toast(`Stop failed: ${err.message}`);
   }
 });
 
