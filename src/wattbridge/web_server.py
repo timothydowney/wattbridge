@@ -852,7 +852,10 @@ class WattBridgeWebApp:
         @web.middleware
         async def _api_json_errors(request: web.Request, handler: Any) -> web.StreamResponse:
             try:
-                return await handler(request)
+                resp = await handler(request)
+                if request.path == "/" or request.path.startswith("/static/"):
+                    resp.headers["Cache-Control"] = "no-cache"
+                return resp
             except web.HTTPException:
                 raise
             except Exception as exc:

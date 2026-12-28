@@ -108,13 +108,15 @@ def test_web_api_scan_pair_persist_and_ws(tmp_path: Path) -> None:
         )
         app = bridge.create_web_app()
         async with TestClient(TestServer(app)) as client:
-            # 1. Index HTML & static assets serve cleanly
+            # 1. Index HTML & static assets serve cleanly (with no-cache so upgrades never serve stale JS)
             r = await client.get("/")
             assert r.status == 200
+            assert r.headers.get("Cache-Control") == "no-cache"
             assert "WattBridge" in await r.text()
 
             r_css = await client.get("/static/style.css")
             assert r_css.status == 200
+            assert r_css.headers.get("Cache-Control") == "no-cache"
 
             # 2. Scan filtered for trainer excludes Zwift Click & Epix
             r_scan = await client.post("/api/scan", json={"role": "trainer", "timeout": 2.0})
