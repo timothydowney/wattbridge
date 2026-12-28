@@ -4,6 +4,7 @@ Running WattBridge on a Raspberry Pi sitting near your smart trainer turns it in
 * Always on, never sleeps, auto-starts on boot (`systemd`), and survives trainer power cycles or your watch leaving/returning day to day.
 * Strong BLE signal right next to your trainer + optional wired Ethernet for rock-solid DirCon latency.
 * Accessible from your phone at `http://wattbridge.local:8080` via Raspberry Pi's built-in `avahi-daemon`.
+* Pure Python — no cross-compilation needed (all dependencies ship prebuilt ARM wheels on PyPI).
 
 ---
 
@@ -15,9 +16,11 @@ Any Raspberry Pi with built-in Bluetooth (or a USB BLE dongle):
 ---
 
 ## 1. Prepare Raspberry Pi OS
-1. Use **Raspberry Pi Imager** to flash **Raspberry Pi OS Lite (64-bit)** onto an SD card.
+If your Pi has an older OS (Buster / Bullseye), a **fresh flash** is much faster and cleaner than upgrading in place—it gives you Python 3.11+ and modern BlueZ 5.66+ out of the box.
+
+1. Use **Raspberry Pi Imager** to flash **Raspberry Pi OS Lite (64-bit, Bookworm or newer)** onto an SD card.
 2. In Imager's **OS Customization** settings:
-   * **Hostname:** `wattbridge` *(this makes `http://wattbridge.local:8080` work automatically on phones/laptops)*
+   * **Hostname:** `wattbridge` *(makes `http://wattbridge.local:8080` work automatically on phones/laptops)*
    * **Enable SSH** (password or SSH key)
    * **Wi-Fi credentials** (if not using wired Ethernet)
 3. Boot the Pi near your trainer and SSH in:
@@ -36,27 +39,50 @@ sudo ./scripts/install-pi.sh
 ```
 
 What `install-pi.sh` does:
-* Installs `python3-venv`, `bluez`, and `avahi-daemon`.
+* Verifies Python 3.10+ and installs `python3-venv`, `bluez`, and `avahi-daemon`.
 * Installs WattBridge into `/opt/wattbridge/.venv`.
-* Stores your saved pairings in `/etc/wattbridge/wattbridge.json` (preserved across upgrades).
-* Enables and starts `wattbridge.service` (`Restart=always`).
+* Stores your saved pairings (and optional Meross light config/key) in `/etc/wattbridge/wattbridge.json` (preserved across upgrades).
+* Installs `/usr/local/bin/wattbridge-update` for one-command future upgrades.
+* Enables and restarts `wattbridge.service` (`Restart=always`).
   *(Note: The systemd unit passes `--no-http-mdns` because Raspberry Pi's `avahi-daemon` already advertises `<hostname>.local` cleanly—preventing duplicate `.local` A-records!)*
 
 ---
 
-## 3. Pair Your Gear Once From Your Phone
+## 3. Migrate Existing Config (Optional)
+If you already paired your trainer, HRM, and Meross light strip on Windows or macOS, you can copy `wattbridge.json` straight to the Pi so you don't have to re-pair or re-fetch your Meross key:
+
+```powershell
+# From your Windows / macOS machine:
+scp wattbridge.json <your-user>@wattbridge.local:/tmp/wattbridge.json
+```
+
+Then on the Pi:
+```bash
+sudo mv /tmp/wattbridge.json /etc/wattbridge/wattbridge.json
+sudo chown $USER:bluetooth /etc/wattbridge/wattbridge.json
+sudo systemctl restart wattbridge
+```
+
+---
+
+## 4. Pair Your Gear Once From Your Phone
+If starting fresh:
 1. Open **`http://wattbridge.local:8080`** on your phone (same Wi-Fi network as the Pi and Apple TV).
 2. Tap **Pair Trainer** → select your smart trainer (e.g., Tacx Neo 2T, Wahoo KICKR, etc.).
 3. Enable **HR Broadcast** on your watch (or wear your chest strap) → tap **Pair Heart Rate** → select your HRM.
-4. *(Optional)* Tap **⚙ Settings** to customize the broadcast name (e.g. `WattBridge 07103`).
-5. Done! You can close the web page and leave the Pi running 24/7.
+4. *(Optional)* Configure **Zone Lighting** for your Meross Wi-Fi LED strip (local LAN HTTP + `/proc/net/arp` DHCP IP auto-rediscovery work natively on Raspberry Pi).
+5. *(Optional)* Tap **⚙ Settings** to customize the broadcast name (e.g. `WattBridge 07103`).
+6. Done! Close the web page and leave the Pi running 24/7:
    * When your watch leaves the room or stops HR broadcast, WattBridge quietly transitions to `Searching` and automatically reconnects within seconds the next time you enable HR Broadcast.
    * When your trainer is power-cycled, WattBridge automatically reconnects and refreshes DirCon.
 
 ---
 
-## 4. Useful Commands on the Pi
+## 5. Useful Commands on the Pi
 ```bash
+# Upgrade WattBridge to latest main (preserves /etc/wattbridge/wattbridge.json)
+sudo wattbridge-update
+
 # Check service status
 sudo systemctl status wattbridge
 
@@ -65,14 +91,11 @@ journalctl -u wattbridge -f
 
 # Restart after editing config manually
 sudo systemctl restart wattbridge
-
-# Upgrade WattBridge to latest main
-cd ~/wattbridge && git pull && sudo ./scripts/install-pi.sh
 ```
 
 ---
 
-## 5. Multi-Trainer Households (Running a 2nd Bridge)
+## 6. Multi-Trainer Households (Running a 2nd Bridge)
 If you have two trainers in the same room (e.g. a Tacx Neo 2T and a Wahoo KICKR CORE), you can run a second `systemd` instance with its own config file, DirCon port (`36867`), and Web UI port (`8081`):
 ```bash
 /opt/wattbridge/.venv/bin/wattbridge \

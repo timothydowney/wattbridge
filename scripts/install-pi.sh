@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Turnkey installer for running WattBridge 24/7 on Raspberry Pi OS (Bookworm / Trixie).
+# Turnkey installer & upgrader for running WattBridge 24/7 on Raspberry Pi OS (Bookworm / Trixie).
 # Usage:
 #   git clone https://github.com/timothydowney/wattbridge.git
 #   cd wattbridge
@@ -9,6 +9,19 @@ set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Please run with sudo: sudo ./scripts/install-pi.sh" >&2
+  exit 1
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 is required. Please flash Raspberry Pi OS Lite (64-bit, Bookworm or newer)." >&2
+  exit 1
+fi
+
+PY_OK="$(python3 -c 'import sys; print(int(sys.version_info >= (3, 10)))')"
+if [[ "${PY_OK}" != "1" ]]; then
+  PY_VER="$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')"
+  echo "WattBridge requires Python 3.10+ (found ${PY_VER})." >&2
+  echo "Please flash Raspberry Pi OS Lite (64-bit, Bookworm or newer) using Raspberry Pi Imager." >&2
   exit 1
 fi
 
@@ -32,9 +45,20 @@ if [[ ! -d "${INSTALL_DIR}/.venv" ]]; then
   python3 -m venv "${INSTALL_DIR}/.venv"
 fi
 "${INSTALL_DIR}/.venv/bin/pip" install --upgrade pip >/dev/null
+# Install/update runtime dependencies first, then force-reinstall WattBridge itself so
+# `git pull && sudo ./scripts/install-pi.sh` always applies new commits even when the version stays 0.1.0.
 "${INSTALL_DIR}/.venv/bin/pip" install "${REPO_DIR}"
+"${INSTALL_DIR}/.venv/bin/pip" install --upgrade --force-reinstall --no-deps "${REPO_DIR}"
 
 chown -R "${TARGET_USER}:bluetooth" "${INSTALL_DIR}" "${CONFIG_DIR}"
+
+echo "==> Installing helper command (/usr/local/bin/wattbridge-update)..."
+cat >/usr/local/bin/wattbridge-update <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+exec "${REPO_DIR}/scripts/update-pi.sh" "\$@"
+EOF
+chmod 0755 /usr/local/bin/wattbridge-update
 
 echo "==> Installing systemd service (wattbridge.service)..."
 sed \
@@ -43,7 +67,8 @@ sed \
   "${REPO_DIR}/deploy/wattbridge.service" > /etc/systemd/system/wattbridge.service
 
 systemctl daemon-reload
-systemctl enable --now wattbridge.service
+systemctl enable wattbridge.service
+systemctl restart wattbridge.service
 
 LAN_IP="$(hostname -I | awk '{print $1}')"
 echo ""
@@ -51,4 +76,5 @@ echo "WattBridge is installed and running 24/7!"
 echo "  Phone / Browser UI:  http://${MDNS_HOST}.local:8080"
 echo "  Direct LAN IP:       http://${LAN_IP}:8080"
 echo "  Config file:         ${CONFIG_DIR}/wattbridge.json"
+echo "  Upgrade later:       sudo wattbridge-update"
 echo "  View live logs:      journalctl -u wattbridge -f"
