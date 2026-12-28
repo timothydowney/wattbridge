@@ -1,0 +1,294 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 620" width="980" height="620" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#131c31"/>
+    </linearGradient>
+    <filter id="glow-green" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-yellow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-red" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-blue" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="980" height="620" rx="16" fill="url(#bg)"/>
+
+  <!-- Title -->
+  <text x="36" y="42" fill="#f1f5f9" font-size="22" font-weight="700">WattBridge — Raspberry Pi 4-LED GPIO Status Panel</text>
+  <text x="36" y="65" fill="#94a3b8" font-size="13">400-Point Breadboard Wiring Diagram · Safe for Pi Zero 2 W, Pi 3, Pi 4 &amp; Pi 5 (3.3V GPIO · 330 Ω Resistors)</text>
+
+  <!-- ==================== LEFT: RASPBERRY PI 40-PIN HEADER (TOP 16 PINS) ==================== -->
+  <g transform="translate(36, 95)">
+    <rect x="0" y="0" width="245" height="390" rx="12" fill="#14532d" stroke="#22c55e" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="122" y="28" text-anchor="middle" fill="#dcfce7" font-size="14" font-weight="700">Raspberry Pi GPIO Header</text>
+    <text x="122" y="46" text-anchor="middle" fill="#86efac" font-size="11">Top 16 Pins (USB Ports Down)</text>
+
+    <!-- Header Housing -->
+    <rect x="82" y="62" width="80" height="296" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+
+    <!-- Pin Rows 1..8 (Odd left, Even right) -->
+    <!-- Row 1: Pin 1 (3.3V), Pin 2 (5V) -->
+    <text x="74" y="88" text-anchor="end" fill="#fbbf24" font-size="11" font-weight="600">3.3V</text>
+    <circle cx="102" cy="84" r="10" fill="#f59e0b" stroke="#0f172a" stroke-width="2"/>
+    <text x="102" y="88" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="700">1</text>
+    <circle cx="142" cy="84" r="10" fill="#ef4444" stroke="#0f172a" stroke-width="2"/>
+    <text x="142" y="88" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">2</text>
+    <text x="170" y="88" fill="#fca5a5" font-size="11" font-weight="600">5V</text>
+
+    <!-- Row 2: Pin 3, Pin 4 -->
+    <text x="74" y="124" text-anchor="end" fill="#94a3b8" font-size="11">GPIO2</text>
+    <circle cx="102" cy="120" r="10" fill="#334155"/>
+    <text x="102" y="124" text-anchor="middle" fill="#cbd5e1" font-size="10">3</text>
+    <circle cx="142" cy="120" r="10" fill="#ef4444"/>
+    <text x="142" y="124" text-anchor="middle" fill="#fff" font-size="10">4</text>
+    <text x="170" y="124" fill="#fca5a5" font-size="11">5V</text>
+
+    <!-- Row 3: Pin 5, Pin 6 -->
+    <text x="74" y="160" text-anchor="end" fill="#94a3b8" font-size="11">GPIO3</text>
+    <circle cx="102" cy="156" r="10" fill="#334155"/>
+    <text x="102" y="160" text-anchor="middle" fill="#cbd5e1" font-size="10">5</text>
+    <circle cx="142" cy="156" r="10" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+    <text x="142" y="160" text-anchor="middle" fill="#cbd5e1" font-size="10">6</text>
+    <text x="170" y="160" fill="#94a3b8" font-size="11">GND</text>
+
+    <!-- Row 4: Pin 7, Pin 8 -->
+    <text x="74" y="196" text-anchor="end" fill="#94a3b8" font-size="11">GPIO4</text>
+    <circle cx="102" cy="192" r="10" fill="#334155"/>
+    <text x="102" y="196" text-anchor="middle" fill="#cbd5e1" font-size="10">7</text>
+    <circle cx="142" cy="192" r="10" fill="#334155"/>
+    <text x="142" y="196" text-anchor="middle" fill="#cbd5e1" font-size="10">8</text>
+    <text x="170" y="196" fill="#94a3b8" font-size="11">GPIO14</text>
+
+    <!-- Row 5: Pin 9 (GND - USED!), Pin 10 -->
+    <text x="74" y="232" text-anchor="end" fill="#e2e8f0" font-size="11" font-weight="700">GND</text>
+    <circle cx="102" cy="228" r="11" fill="#020617" stroke="#38bdf8" stroke-width="2.5"/>
+    <text x="102" y="232" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="700">9</text>
+    <circle cx="142" cy="228" r="10" fill="#334155"/>
+    <text x="142" y="232" text-anchor="middle" fill="#cbd5e1" font-size="10">10</text>
+    <text x="170" y="232" fill="#94a3b8" font-size="11">GPIO15</text>
+
+    <!-- Row 6: Pin 11 (GPIO17 - GREEN!), Pin 12 -->
+    <text x="74" y="268" text-anchor="end" fill="#4ade80" font-size="11" font-weight="700">GPIO17</text>
+    <circle cx="102" cy="264" r="11" fill="#22c55e" stroke="#dcfce7" stroke-width="2"/>
+    <text x="102" y="268" text-anchor="middle" fill="#052e16" font-size="10" font-weight="700">11</text>
+    <circle cx="142" cy="264" r="10" fill="#334155"/>
+    <text x="142" y="268" text-anchor="middle" fill="#cbd5e1" font-size="10">12</text>
+    <text x="170" y="268" fill="#94a3b8" font-size="11">GPIO18</text>
+
+    <!-- Row 7: Pin 13 (GPIO27 - YELLOW!), Pin 14 (GND) -->
+    <text x="74" y="304" text-anchor="end" fill="#facc15" font-size="11" font-weight="700">GPIO27</text>
+    <circle cx="102" cy="300" r="11" fill="#eab308" stroke="#fef9c3" stroke-width="2"/>
+    <text x="102" y="304" text-anchor="middle" fill="#422006" font-size="10" font-weight="700">13</text>
+    <circle cx="142" cy="300" r="10" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+    <text x="142" y="304" text-anchor="middle" fill="#cbd5e1" font-size="10">14</text>
+    <text x="170" y="304" fill="#94a3b8" font-size="11">GND</text>
+
+    <!-- Row 8: Pin 15 (GPIO22 - RED!), Pin 16 (GPIO23 - BLUE!) -->
+    <text x="74" y="340" text-anchor="end" fill="#f87171" font-size="11" font-weight="700">GPIO22</text>
+    <circle cx="102" cy="336" r="11" fill="#ef4444" stroke="#fee2e2" stroke-width="2"/>
+    <text x="102" y="340" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">15</text>
+    <circle cx="142" cy="336" r="11" fill="#3b82f6" stroke="#dbeafe" stroke-width="2"/>
+    <text x="142" y="340" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">16</text>
+    <text x="170" y="340" fill="#60a5fa" font-size="11" font-weight="700">GPIO23</text>
+
+    <text x="122" y="378" text-anchor="middle" fill="#86efac" font-size="10">Pins 17–40 unused</text>
+  </g>
+
+  <!-- ==================== RIGHT: 400-POINT BREADBOARD ==================== -->
+  <g transform="translate(390, 95)">
+    <!-- Board Body -->
+    <rect x="0" y="0" width="554" height="390" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+
+    <!-- Column headers -->
+    <text x="78" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">a</text>
+    <text x="108" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">b</text>
+    <text x="138" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">c</text>
+    <text x="168" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">d</text>
+    <text x="198" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">e</text>
+
+    <!-- Center Gutter -->
+    <rect x="218" y="34" width="34" height="332" rx="4" fill="#e2e8f0"/>
+    <text x="235" y="205" text-anchor="middle" fill="#94a3b8" font-size="10" transform="rotate(-90 235 205)">CENTER GAP</text>
+
+    <text x="272" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">f</text>
+    <text x="302" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">g</text>
+    <text x="332" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">h</text>
+    <text x="362" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">i</text>
+    <text x="392" y="24" text-anchor="middle" fill="#475569" font-size="11" font-weight="700">j</text>
+
+    <!-- Right Blue '-' Power Rail (GND) -->
+    <rect x="424" y="34" width="36" height="332" rx="6" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+    <line x1="431" y1="42" x2="431" y2="358" stroke="#2563eb" stroke-width="3"/>
+    <text x="446" y="24" text-anchor="middle" fill="#2563eb" font-size="15" font-weight="800">−</text>
+    <text x="446" y="381" text-anchor="middle" fill="#2563eb" font-size="10" font-weight="700">GND RAIL</text>
+
+    <!-- Row labels -->
+    <text x="34" y="99" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">Row 5</text>
+    <text x="34" y="179" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">Row 10</text>
+    <text x="34" y="259" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">Row 15</text>
+    <text x="34" y="339" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">Row 20</text>
+
+    <!-- Row internal tie strips (subtle highlight showing a-e and f-j connectivity) -->
+    <g fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1">
+      <rect x="64" y="81" width="148" height="28" rx="5"/>
+      <rect x="258" y="81" width="148" height="28" rx="5"/>
+      <rect x="64" y="161" width="148" height="28" rx="5"/>
+      <rect x="258" y="161" width="148" height="28" rx="5"/>
+      <rect x="64" y="241" width="148" height="28" rx="5"/>
+      <rect x="258" y="241" width="148" height="28" rx="5"/>
+      <rect x="64" y="321" width="148" height="28" rx="5"/>
+      <rect x="258" y="321" width="148" height="28" rx="5"/>
+    </g>
+
+    <!-- Breadboard holes for rows 5, 10, 15, 20 -->
+    <!-- Row 5 (y=95) -->
+    <g fill="#334155">
+      <rect x="74" y="91" width="8" height="8" rx="1.5"/><rect x="104" y="91" width="8" height="8" rx="1.5"/>
+      <rect x="134" y="91" width="8" height="8" rx="1.5"/><rect x="164" y="91" width="8" height="8" rx="1.5"/>
+      <rect x="194" y="91" width="8" height="8" rx="1.5"/>
+      <rect x="268" y="91" width="8" height="8" rx="1.5"/><rect x="298" y="91" width="8" height="8" rx="1.5"/>
+      <rect x="328" y="91" width="8" height="8" rx="1.5"/><rect x="358" y="91" width="8" height="8" rx="1.5"/>
+      <rect x="388" y="91" width="8" height="8" rx="1.5"/>
+      <rect x="442" y="51" width="8" height="8" rx="1.5"/><rect x="442" y="91" width="8" height="8" rx="1.5"/>
+    </g>
+    <!-- Row 10 (y=175) -->
+    <g fill="#334155">
+      <rect x="74" y="171" width="8" height="8" rx="1.5"/><rect x="104" y="171" width="8" height="8" rx="1.5"/>
+      <rect x="134" y="171" width="8" height="8" rx="1.5"/><rect x="164" y="171" width="8" height="8" rx="1.5"/>
+      <rect x="194" y="171" width="8" height="8" rx="1.5"/>
+      <rect x="268" y="171" width="8" height="8" rx="1.5"/><rect x="298" y="171" width="8" height="8" rx="1.5"/>
+      <rect x="328" y="171" width="8" height="8" rx="1.5"/><rect x="358" y="171" width="8" height="8" rx="1.5"/>
+      <rect x="388" y="171" width="8" height="8" rx="1.5"/>
+      <rect x="442" y="171" width="8" height="8" rx="1.5"/>
+    </g>
+    <!-- Row 15 (y=255) -->
+    <g fill="#334155">
+      <rect x="74" y="251" width="8" height="8" rx="1.5"/><rect x="104" y="251" width="8" height="8" rx="1.5"/>
+      <rect x="134" y="251" width="8" height="8" rx="1.5"/><rect x="164" y="251" width="8" height="8" rx="1.5"/>
+      <rect x="194" y="251" width="8" height="8" rx="1.5"/>
+      <rect x="268" y="251" width="8" height="8" rx="1.5"/><rect x="298" y="251" width="8" height="8" rx="1.5"/>
+      <rect x="328" y="251" width="8" height="8" rx="1.5"/><rect x="358" y="251" width="8" height="8" rx="1.5"/>
+      <rect x="388" y="251" width="8" height="8" rx="1.5"/>
+      <rect x="442" y="251" width="8" height="8" rx="1.5"/>
+    </g>
+    <!-- Row 20 (y=335) -->
+    <g fill="#334155">
+      <rect x="74" y="331" width="8" height="8" rx="1.5"/><rect x="104" y="331" width="8" height="8" rx="1.5"/>
+      <rect x="134" y="331" width="8" height="8" rx="1.5"/><rect x="164" y="331" width="8" height="8" rx="1.5"/>
+      <rect x="194" y="331" width="8" height="8" rx="1.5"/>
+      <rect x="268" y="331" width="8" height="8" rx="1.5"/><rect x="298" y="331" width="8" height="8" rx="1.5"/>
+      <rect x="328" y="331" width="8" height="8" rx="1.5"/><rect x="358" y="331" width="8" height="8" rx="1.5"/>
+      <rect x="388" y="331" width="8" height="8" rx="1.5"/>
+      <rect x="442" y="331" width="8" height="8" rx="1.5"/>
+    </g>
+
+    <!-- 4x 330 Ohm Resistors bridging e -> f -->
+    <g>
+      <!-- Row 5 Resistor -->
+      <line x1="198" y1="95" x2="272" y2="95" stroke="#94a3b8" stroke-width="3"/>
+      <rect x="215" y="86" width="40" height="18" rx="5" fill="#d6b384" stroke="#785a32" stroke-width="1.2"/>
+      <rect x="222" y="86" width="4" height="18" fill="#ea580c"/><rect x="230" y="86" width="4" height="18" fill="#ea580c"/>
+      <rect x="238" y="86" width="4" height="18" fill="#7c2d12"/><rect x="247" y="86" width="3" height="18" fill="#ca8a04"/>
+      <text x="235" y="79" text-anchor="middle" fill="#475569" font-size="10" font-weight="600">330 Ω</text>
+
+      <!-- Row 10 Resistor -->
+      <line x1="198" y1="175" x2="272" y2="175" stroke="#94a3b8" stroke-width="3"/>
+      <rect x="215" y="166" width="40" height="18" rx="5" fill="#d6b384" stroke="#785a32" stroke-width="1.2"/>
+      <rect x="222" y="166" width="4" height="18" fill="#ea580c"/><rect x="230" y="166" width="4" height="18" fill="#ea580c"/>
+      <rect x="238" y="166" width="4" height="18" fill="#7c2d12"/><rect x="247" y="166" width="3" height="18" fill="#ca8a04"/>
+      <text x="235" y="159" text-anchor="middle" fill="#475569" font-size="10" font-weight="600">330 Ω</text>
+
+      <!-- Row 15 Resistor -->
+      <line x1="198" y1="255" x2="272" y2="255" stroke="#94a3b8" stroke-width="3"/>
+      <rect x="215" y="246" width="40" height="18" rx="5" fill="#d6b384" stroke="#785a32" stroke-width="1.2"/>
+      <rect x="222" y="246" width="4" height="18" fill="#ea580c"/><rect x="230" y="246" width="4" height="18" fill="#ea580c"/>
+      <rect x="238" y="246" width="4" height="18" fill="#7c2d12"/><rect x="247" y="246" width="3" height="18" fill="#ca8a04"/>
+      <text x="235" y="239" text-anchor="middle" fill="#475569" font-size="10" font-weight="600">330 Ω</text>
+
+      <!-- Row 20 Resistor -->
+      <line x1="198" y1="335" x2="272" y2="335" stroke="#94a3b8" stroke-width="3"/>
+      <rect x="215" y="326" width="40" height="18" rx="5" fill="#d6b384" stroke="#785a32" stroke-width="1.2"/>
+      <rect x="222" y="326" width="4" height="18" fill="#ea580c"/><rect x="230" y="326" width="4" height="18" fill="#ea580c"/>
+      <rect x="238" y="326" width="4" height="18" fill="#7c2d12"/><rect x="247" y="326" width="3" height="18" fill="#ca8a04"/>
+      <text x="235" y="319" text-anchor="middle" fill="#475569" font-size="10" font-weight="600">330 Ω (or 220 Ω)</text>
+    </g>
+
+    <!-- 4x LEDs (Long leg + in j, Short leg - in right '-' rail) -->
+    <!-- LED 1: Green (Server) -->
+    <line x1="392" y1="95" x2="446" y2="95" stroke="#64748b" stroke-width="2.5"/>
+    <circle cx="418" cy="95" r="12" fill="#22c55e" stroke="#14532d" stroke-width="2" filter="url(#glow-green)"/>
+    <text x="392" y="78" text-anchor="middle" fill="#16a34a" font-size="10" font-weight="700">+ (long)</text>
+    <text x="446" y="78" text-anchor="middle" fill="#2563eb" font-size="10" font-weight="700">−</text>
+    <text x="472" y="92" fill="#0f172a" font-size="12" font-weight="700">Server</text>
+    <text x="472" y="106" fill="#475569" font-size="10">Green · j5</text>
+
+    <!-- LED 2: Yellow (Trainer) -->
+    <line x1="392" y1="175" x2="446" y2="175" stroke="#64748b" stroke-width="2.5"/>
+    <circle cx="418" cy="175" r="12" fill="#eab308" stroke="#713f12" stroke-width="2" filter="url(#glow-yellow)"/>
+    <text x="472" y="172" fill="#0f172a" font-size="12" font-weight="700">Trainer</text>
+    <text x="472" y="186" fill="#475569" font-size="10">Yellow · j10</text>
+
+    <!-- LED 3: Red (HRM) -->
+    <line x1="392" y1="255" x2="446" y2="255" stroke="#64748b" stroke-width="2.5"/>
+    <circle cx="418" cy="255" r="12" fill="#ef4444" stroke="#7f1d1d" stroke-width="2" filter="url(#glow-red)"/>
+    <text x="472" y="252" fill="#0f172a" font-size="12" font-weight="700">HRM</text>
+    <text x="472" y="266" fill="#475569" font-size="10">Red · j15</text>
+
+    <!-- LED 4: Blue (Zwift) -->
+    <line x1="392" y1="335" x2="446" y2="335" stroke="#64748b" stroke-width="2.5"/>
+    <circle cx="418" cy="335" r="12" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2" filter="url(#glow-blue)"/>
+    <text x="472" y="332" fill="#0f172a" font-size="12" font-weight="700">Zwift</text>
+    <text x="472" y="346" fill="#475569" font-size="10">Blue · j20</text>
+  </g>
+
+  <!-- ==================== DUPONT WIRES (Pi Header -> Breadboard) ==================== -->
+  <!-- GND Wire: Pin 9 (138, 323) -> right '-' rail top hole (836, 150) routed neatly above board -->
+  <path d="M 138 323 C 220 323, 275 82, 345 82 L 836 82 L 836 146" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-dasharray="7 3"/>
+  <circle cx="836" cy="150" r="5" fill="#38bdf8"/>
+
+  <!-- Green Wire: Pin 11 GPIO17 (138, 359) -> a5 (468, 190) -->
+  <path d="M 138 359 C 270 359, 315 190, 468 190" fill="none" stroke="#22c55e" stroke-width="3.5"/>
+  <circle cx="468" cy="190" r="5" fill="#22c55e"/>
+
+  <!-- Yellow Wire: Pin 13 GPIO27 (138, 395) -> a10 (468, 270) -->
+  <path d="M 138 395 C 285 395, 325 270, 468 270" fill="none" stroke="#eab308" stroke-width="3.5"/>
+  <circle cx="468" cy="270" r="5" fill="#eab308"/>
+
+  <!-- Red Wire: Pin 15 GPIO22 (138, 431) -> a15 (468, 350) -->
+  <path d="M 138 431 C 295 431, 335 350, 468 350" fill="none" stroke="#ef4444" stroke-width="3.5"/>
+  <circle cx="468" cy="350" r="5" fill="#ef4444"/>
+
+  <!-- Blue Wire: Pin 16 GPIO23 (178, 431) -> a20 (468, 430) -->
+  <path d="M 178 431 C 300 460, 355 430, 468 430" fill="none" stroke="#3b82f6" stroke-width="3.5"/>
+  <circle cx="468" cy="430" r="5" fill="#3b82f6"/>
+
+  <!-- ==================== BOTTOM LEGEND: BLINK STATES ==================== -->
+  <g transform="translate(36, 505)">
+    <rect x="0" y="0" width="908" height="90" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
+    <text x="20" y="25" fill="#f1f5f9" font-size="13" font-weight="700">LED Status Legend</text>
+
+    <circle cx="26" cy="52" r="6" fill="#22c55e"/>
+    <text x="40" y="56" fill="#e2e8f0" font-size="12"><tspan font-weight="700">Server (GPIO 17):</tspan> Solid = Running · Off = Stopped</text>
+
+    <circle cx="380" cy="52" r="6" fill="#eab308"/>
+    <text x="394" y="56" fill="#e2e8f0" font-size="12"><tspan font-weight="700">Trainer (GPIO 27):</tspan> Solid = Connected · Blink = Searching · Off = Unpaired</text>
+
+    <circle cx="26" cy="76" r="6" fill="#ef4444"/>
+    <text x="40" y="80" fill="#e2e8f0" font-size="12"><tspan font-weight="700">HRM (GPIO 22):</tspan> Solid = Connected · Blink = Waiting for watch · Off = Unpaired</text>
+
+    <circle cx="472" cy="76" r="6" fill="#3b82f6"/>
+    <text x="486" y="80" fill="#e2e8f0" font-size="12"><tspan font-weight="700">Zwift (GPIO 23):</tspan> Solid = Paired · Blink = Ready/Waiting · Off = Stopped</text>
+  </g>
+</svg>

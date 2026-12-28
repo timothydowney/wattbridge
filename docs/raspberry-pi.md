@@ -105,3 +105,30 @@ If you have two trainers in the same room (e.g. a Tacx Neo 2T and a Wahoo KICKR 
   --no-http-mdns
 ```
 Each bridge auto-names using its trainer's unique ID (`WattBridge 29DE`, `WattBridge 67D0`, etc.) so both Apple TVs can pair to the right bike without confusion.
+
+---
+
+## 7. Optional: 4-LED GPIO Status Panel
+Add 4 breadboard LEDs to your Raspberry Pi so you can glance down and see **Server**, **Trainer**, **HRM**, and **Zwift** status without opening your phone.
+
+![WattBridge 4-LED GPIO Wiring Diagram](gpio-wiring.svg)
+
+### Parts Needed
+* **4× 5mm LEDs:** Green (Server), Yellow (Trainer), Red (HRM), Blue (Zwift)
+* **4× 330 Ω Resistors** *(safe on 3.3V Pi GPIO; optional 220 Ω for Blue if you want it brighter)*
+* **5× Female-to-Male Dupont Wires** + 400-point breadboard
+
+### Default Pinout (40-Pin Header — Pi Zero 2 W / Pi 3 / Pi 4 / Pi 5)
+| Indicator | Color | BCM GPIO | Physical Pin | Solid ON | Slow Blink | Off |
+|---|---|---|---|---|---|---|
+| **Server** | Green | `GPIO 17` | Pin **11** | Running | — | Stopped |
+| **Trainer** | Yellow | `GPIO 27` | Pin **13** | Connected | Searching / Connecting | Unpaired |
+| **HRM** | Red | `GPIO 22` | Pin **15** | Connected | Waiting for watch | Unpaired |
+| **Zwift** | Blue | `GPIO 23` | Pin **16** | Paired | Ready / Waiting | DirCon stopped |
+| **Ground** | *(rail)* | `GND` | Pin **9** (or 14) | — | — | — |
+
+### Enable & Test
+1. Open **⚙ Bridge Settings** in the Web UI (`http://wattbridge.local:8080`).
+2. Expand **Raspberry Pi GPIO Status LEDs (4-LED Panel)**, check **Enable 4-LED GPIO status indicators**, and tap **Run Blink Test** to watch all 4 LEDs chase in sequence and flash together.
+3. Tap **Save & Apply** — LEDs will automatically track live status and turn off cleanly when WattBridge stops.
+

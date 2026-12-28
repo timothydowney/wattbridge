@@ -719,11 +719,30 @@ function openLightsModal() {
 // Settings Modal
 function openSettingsModal() {
   const cfg = state.status?.config || {};
+  const g = state.status?.gpio_leds || {};
+  const pins = g.pins || {};
   $("set-device-name").value = cfg.device_name || "";
   $("set-serial").value = cfg.serial_number || "";
   $("set-mdns-host").value = cfg.mdns_host || "wattbridge";
   $("set-dircon-port").value = cfg.dircon_port || 36866;
   $("set-all-services").checked = Boolean(cfg.include_all_services);
+  $("gpio-enabled").checked = Boolean(g.enabled);
+  $("gpio-server-pin").value = pins.server ?? 17;
+  $("gpio-trainer-pin").value = pins.trainer ?? 27;
+  $("gpio-hrm-pin").value = pins.hrm ?? 22;
+  $("gpio-zwift-pin").value = pins.zwift ?? 23;
+  const gBanner = $("gpio-status-banner");
+  if (g.enabled && g.available) {
+    gBanner.className = "ok-banner";
+    gBanner.textContent = "✓ GPIO hardware active on this Raspberry Pi";
+    gBanner.hidden = false;
+  } else if (g.enabled && g.last_error) {
+    gBanner.className = "warn-banner";
+    gBanner.textContent = g.last_error;
+    gBanner.hidden = false;
+  } else {
+    gBanner.hidden = true;
+  }
   $("settings-modal").hidden = false;
 }
 
@@ -939,10 +958,46 @@ $("settings-form").addEventListener("submit", async (e) => {
         include_all_services: $("set-all-services").checked,
       }),
     });
+    await apiFetch("/api/gpio", {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: $("gpio-enabled").checked,
+        server_pin: Number($("gpio-server-pin").value) || 17,
+        trainer_pin: Number($("gpio-trainer-pin").value) || 27,
+        hrm_pin: Number($("gpio-hrm-pin").value) || 22,
+        zwift_pin: Number($("gpio-zwift-pin").value) || 23,
+      }),
+    });
     $("settings-modal").hidden = true;
-    toast("Settings saved & mDNS refreshed");
+    toast("Settings saved & applied");
   } catch (err) {
     toast(`Error: ${err.message}`);
+  }
+});
+
+$("btn-gpio-test").addEventListener("click", async () => {
+  const btn = $("btn-gpio-test");
+  btn.disabled = true;
+  btn.textContent = "Blinking…";
+  try {
+    // Save current GPIO settings first so Blink Test reflects what's in the form.
+    await apiFetch("/api/gpio", {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: $("gpio-enabled").checked,
+        server_pin: Number($("gpio-server-pin").value) || 17,
+        trainer_pin: Number($("gpio-trainer-pin").value) || 27,
+        hrm_pin: Number($("gpio-hrm-pin").value) || 22,
+        zwift_pin: Number($("gpio-zwift-pin").value) || 23,
+      }),
+    });
+    await apiFetch("/api/gpio/test", { method: "POST" });
+    toast("GPIO blink test complete!");
+  } catch (err) {
+    toast(`Blink test failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run Blink Test";
   }
 });
 

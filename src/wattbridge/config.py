@@ -116,6 +116,47 @@ class MerossLightConfig:
 
 
 @dataclass
+class GpioLedConfig:
+    """Persisted configuration for optional Raspberry Pi 4-LED GPIO status panel."""
+
+    enabled: bool = False
+    server_pin: int = 17
+    trainer_pin: int = 27
+    hrm_pin: int = 22
+    zwift_pin: int = 23
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "server_pin": self.server_pin,
+            "trainer_pin": self.trainer_pin,
+            "hrm_pin": self.hrm_pin,
+            "zwift_pin": self.zwift_pin,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> GpioLedConfig:
+        if not data or not isinstance(data, dict):
+            return cls()
+
+        def _pin(key: str, default: int) -> int:
+            raw = data.get(key, default)
+            try:
+                val = int(raw)
+            except (TypeError, ValueError):
+                return default
+            return val if 2 <= val <= 27 else default
+
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            server_pin=_pin("server_pin", 17),
+            trainer_pin=_pin("trainer_pin", 27),
+            hrm_pin=_pin("hrm_pin", 22),
+            zwift_pin=_pin("zwift_pin", 23),
+        )
+
+
+@dataclass
 class BridgeConfig:
     """Top-level persisted WattBridge configuration."""
 
@@ -130,6 +171,7 @@ class BridgeConfig:
     hrm: DeviceEntry | None = None
     extras: list[DeviceEntry] = field(default_factory=list)
     meross_light: MerossLightConfig = field(default_factory=MerossLightConfig)
+    gpio_leds: GpioLedConfig = field(default_factory=GpioLedConfig)
 
     def to_dict(self, *, redact_secrets: bool = False) -> dict[str, Any]:
         return {
@@ -144,6 +186,7 @@ class BridgeConfig:
             "hrm": self.hrm.to_dict() if self.hrm else None,
             "extras": [e.to_dict() for e in self.extras],
             "meross_light": self.meross_light.to_dict(redact_key=redact_secrets),
+            "gpio_leds": self.gpio_leds.to_dict(),
         }
 
     @classmethod
@@ -191,6 +234,7 @@ class BridgeConfig:
             hrm=DeviceEntry.from_dict(data.get("hrm")),
             extras=extras,
             meross_light=MerossLightConfig.from_dict(data.get("meross_light")),
+            gpio_leds=GpioLedConfig.from_dict(data.get("gpio_leds")),
         )
 
     def effective_mac(self) -> str:
