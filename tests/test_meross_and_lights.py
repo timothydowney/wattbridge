@@ -25,9 +25,11 @@ from wattbridge.meross import (
 )
 from wattbridge.web_server import WattBridgeWebApp
 from wattbridge.zone_lights import (
+    POWER_ZONES,
     ZoneLightController,
     classify_hr_zone,
     classify_power_zone,
+    compute_gradient_rgb,
 )
 
 
@@ -136,6 +138,7 @@ def test_zone_controller_capture_idle_and_revert() -> None:
             brightness=85,
             idle_brightness=20,
             idle_timeout_s=30,
+            transition_s=0.0,
         )
         ctrl = ZoneLightController(
             cfg,
@@ -160,10 +163,10 @@ def test_zone_controller_capture_idle_and_revert() -> None:
         assert ctrl.phase == "active"
         assert ctrl.current_zone is not None and ctrl.current_zone.zone == 5
 
-        # Stop riding past idle_timeout_s -> dims to warm-white ambient.
+        # Stop riding past idle_timeout_s -> dims to warm-white ambient (skips redundant toggle since already on).
         await ctrl.tick({"power_watts": None, "heart_rate_bpm": None}, now=140.0)
         assert ctrl.phase == "idle_ambient"
-        assert fake.calls[-1] == ("set_warm_white", (20, 15, True))
+        assert fake.calls[-1] == ("set_warm_white", (20, 15, False))
 
         # Revert restores the captured pre-ride state.
         restored = await ctrl.revert()
@@ -325,3 +328,63 @@ def test_zone_controller_auto_rediscovers_moved_ip() -> None:
         assert "192.168.50.142" in updated_hosts
 
     asyncio.run(_run())
+
+
+def test_zone_hysteresis_prevents_boundary_flicker() -> None:
+    # Z2 -> Z3 boundary is 76% FTP (152W at 200W FTP).
+    # Already in Z3: dipping to 148W (74%) stays in Z3 (within 3% hysteresis).
+    assert classify_power_zone(148, 200, prev_zone=3).zone == 3
+    # Dropping to 144W (72% < 73%) cleanly transitions down to Z2.
+    assert classify_power_zone(144, 200, prev_zone=3).zone == 2
+    # Already in Z2: tiny nudge to 153W (76.5% < 77.5%) stays in Z2.
+    assert classify_power_zone(153, 200, prev_zone=2).zone == 2
+    # Crossing cleanly to 156W (78%) moves up to Z3.
+    assert classify_power_zone(156, 200, prev_zone=2).zone == 3
+
+
+def test_smooth_rgb_crossfade_and_skip_redundant_toggle() -> None:
+    async def _run() -> None:
+        initial = MerossLightState(
+            onoff=1,
+            rgb=POWER_ZONES[1].rgb_int,
+            luminance=80,
+            capacity=CAPACITY_RGB_LUMINANCE,
+            model="msl320cpr",
+        )
+        fake = FakeMerossClient(initial)
+        cfg = MerossLightConfig(
+            enabled=True,
+            host="192.168.50.117",
+            key="testkey",
+            mode="power",
+            ftp=200,
+            brightness=80,
+            transition_s=0.35,
+            power_smoothing_s=1.0,
+        )
+        ctrl = ZoneLightController(
+            cfg,
+            client_factory=lambda _h, _k: fake,  # type: ignore[arg-type]
+        )
+        # Prime strip as already on at Z2 Blue, then jump to Z6 Red.
+        await ctrl.probe_strip(force_rediscover=False)
+        await ctrl.tick({"power_watts": 260, "heart_rate_bpm": None}, now=100.0)
+        if ctrl._fade_task is not None:
+            await ctrl._fade_task
+
+        rgb_calls = [c[1] for c in fake.calls if c[0] == "set_rgb"]
+        # Multiple intermediate fade steps ending on exact Z6 Red, all with turn_on=False!
+        assert len(rgb_calls) >= 2
+        assert rgb_calls[-1][0] == POWER_ZONES[5].rgb_int
+        assert all(turn_on is False for _, _, turn_on in rgb_calls)
+
+    asyncio.run(_run())
+
+
+def test_gradient_color_blending() -> None:
+    low = compute_gradient_rgb(90, 200, mode="power")
+    mid = compute_gradient_rgb(166, 200, mode="power")
+    high = compute_gradient_rgb(270, 200, mode="power")
+    assert low == POWER_ZONES[0].rgb_int
+    assert high == POWER_ZONES[5].rgb_int
+    assert mid != low and mid != high

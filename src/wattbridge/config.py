@@ -55,11 +55,14 @@ class MerossLightConfig:
     device_uuid: str = ""
     mac_address: str = ""
     mode: str = "power"  # "power" | "hr"
+    color_style: str = "zones"  # "zones" | "gradient"
     ftp: int = 220
     max_hr: int = 185
     brightness: int = 80
     idle_brightness: int = 20
     idle_timeout_s: int = 120
+    transition_s: float = 1.0
+    power_smoothing_s: float = 5.0
     saved_state: dict[str, Any] | None = None
 
     def to_dict(self, *, redact_key: bool = False) -> dict[str, Any]:
@@ -71,11 +74,14 @@ class MerossLightConfig:
             "device_uuid": self.device_uuid,
             "mac_address": self.mac_address,
             "mode": self.mode,
+            "color_style": self.color_style,
             "ftp": self.ftp,
             "max_hr": self.max_hr,
             "brightness": self.brightness,
             "idle_brightness": self.idle_brightness,
             "idle_timeout_s": self.idle_timeout_s,
+            "transition_s": self.transition_s,
+            "power_smoothing_s": self.power_smoothing_s,
             "saved_state": self.saved_state,
         }
 
@@ -86,6 +92,9 @@ class MerossLightConfig:
         mode = str(data.get("mode", "power")).strip().lower()
         if mode not in ("power", "hr"):
             mode = "power"
+        color_style = str(data.get("color_style", "zones")).strip().lower()
+        if color_style not in ("zones", "gradient"):
+            color_style = "zones"
         saved = data.get("saved_state")
         return cls(
             enabled=bool(data.get("enabled", False)),
@@ -94,11 +103,14 @@ class MerossLightConfig:
             device_uuid=str(data.get("device_uuid", "")).strip(),
             mac_address=str(data.get("mac_address", "")).strip().lower(),
             mode=mode,
+            color_style=color_style,
             ftp=max(50, min(600, int(data.get("ftp", 220)))),
             max_hr=max(100, min(230, int(data.get("max_hr", 185)))),
             brightness=max(1, min(100, int(data.get("brightness", 80)))),
             idle_brightness=max(1, min(100, int(data.get("idle_brightness", 20)))),
             idle_timeout_s=max(5, min(3600, int(data.get("idle_timeout_s", 120)))),
+            transition_s=round(max(0.0, min(5.0, float(data.get("transition_s", 1.0)))), 2),
+            power_smoothing_s=round(max(1.0, min(15.0, float(data.get("power_smoothing_s", 5.0)))), 1),
             saved_state=saved if isinstance(saved, dict) else None,
         )
 

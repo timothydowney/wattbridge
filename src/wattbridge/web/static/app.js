@@ -401,7 +401,9 @@ function renderLightsTile(status) {
 
   const stripTitle = l.strip_model ? `Meross ${l.strip_model.toUpperCase()}` : "Meross Light Strip";
   const addrLine = l.mac_address ? `${l.host} · ${l.mac_address.toUpperCase()}` : l.host;
-  const targetMeta = l.mode === "hr" ? `Max HR ${l.max_hr} BPM` : `FTP ${l.ftp} W`;
+  const targetMeta = l.mode === "hr" ? `Max HR ${l.max_hr} BPM` : `FTP ${l.ftp} W (${l.power_smoothing_s ?? 5}s avg)`;
+  const styleTag = l.color_style === "gradient" ? "Gradient" : "Zones";
+  const fadeTag = (l.transition_s ?? 1) > 0 ? `${l.transition_s ?? 1}s fade` : "Instant";
   const autoIpPill =
     l.device_uuid || l.mac_address
       ? `<span class="svc-pill subscribed" title="Will automatically locate strip on LAN if DHCP IP changes">Auto-IP ✓</span>`
@@ -432,7 +434,7 @@ function renderLightsTile(status) {
       <span class="zone-swatch" style="background:${esc(swatchColor)};${swatchGlow}"></span>
       <div>
         <div class="zone-preview-title">${esc(previewTitle)}</div>
-        <div class="zone-preview-sub">${esc(targetMeta)} · Ride ${l.brightness}% / Idle ${l.idle_brightness}%</div>
+        <div class="zone-preview-sub">${esc(targetMeta)} · ${esc(styleTag)} (${esc(fadeTag)}) · Ride ${l.brightness}% / Idle ${l.idle_brightness}%</div>
       </div>
     </div>
     <div class="kv-grid">
@@ -689,8 +691,11 @@ function openLightsModal() {
     ? "Local signing key is saved in wattbridge.json. Leave blank unless replacing it."
     : "Stored locally in wattbridge.json; never sent to the cloud during rides.";
   $("light-mode").value = l.mode || "power";
+  $("light-color-style").value = l.color_style || "zones";
   $("light-ftp").value = l.ftp || 220;
   $("light-max-hr").value = l.max_hr || 185;
+  $("light-transition").value = l.transition_s ?? 1.0;
+  $("light-power-smoothing").value = l.power_smoothing_s ?? 5.0;
   $("light-brightness").value = l.brightness || 80;
   $("light-idle-brightness").value = l.idle_brightness || 20;
   $("light-idle-timeout").value = l.idle_timeout_s || 120;
@@ -873,8 +878,11 @@ $("lights-form").addEventListener("submit", async (e) => {
     enabled: $("light-enabled").checked,
     host: $("light-host").value.trim(),
     mode: $("light-mode").value,
+    color_style: $("light-color-style").value,
     ftp: Number($("light-ftp").value) || 220,
     max_hr: Number($("light-max-hr").value) || 185,
+    transition_s: Number($("light-transition").value),
+    power_smoothing_s: Number($("light-power-smoothing").value) || 5.0,
     brightness: Number($("light-brightness").value) || 80,
     idle_brightness: Number($("light-idle-brightness").value) || 20,
     idle_timeout_s: Number($("light-idle-timeout").value) || 120,
